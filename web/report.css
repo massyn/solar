@@ -20,6 +20,15 @@ svg text.total { font-size: 28px; font-weight: 600; }
 .ribbon { opacity: 0.35; }
 .ribbon.expected { opacity: 0.55; }
 .faint { opacity: 0.25; }
+.grain { min-height: 44px; font-size: 0.85rem; }
+.unit { min-width: 44px; min-height: 44px; }
+#estimate { font-size: 0.75rem; white-space: nowrap; flex-shrink: 0; padding-inline: 0.5rem; }
+#unit { flex-shrink: 0; }
+.navbar > .container-md { flex-wrap: nowrap; }
+/* The time of the newest reading wraps rather than pushing the switch off. */
+#updated { min-width: 0; white-space: normal; }
+svg text.on-bar { fill: #fff; font-weight: 600; paint-order: stroke; stroke: rgba(11, 22, 38, 0.75); stroke-width: 3px; }
+.backing { fill: var(--surface-colour); opacity: 0.88; }
 svg.patterns { position: absolute; width: 0; height: 0; }
 .hit { fill: transparent; }
 .hit:hover { fill: var(--wash-colour); }

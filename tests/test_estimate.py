@@ -35,7 +35,17 @@ def test_averages_what_followed_the_latest_reading_on_complete_days(tmp_path):
         "battery": 4.0,
         "grid": 4.0,
         "sent": 4.0,
+        "charge": 0.0,
     }
+
+
+def test_charge_is_the_spare_solar_going_into_the_battery(tmp_path):
+    # 3000 W from the panels, 1000 W used, the battery taking 1500 W.
+    rows = ["23:55:00+10:00,3000,1000,-1500,500"] * 270
+    write(tmp_path, "2026-01-01", rows)
+    write(tmp_path, "2026-01-02", ["23:50:00+10:00,0,0,0,0"])
+
+    assert estimate(tmp_path)["remaining"]["charge"] == 33.75
 
 
 def test_no_history_means_no_estimate(tmp_path):

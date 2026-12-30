@@ -14,7 +14,7 @@ READINGS_PER_HOUR = 12
 
 def _remaining(rows: list[dict[str, str]], after: str) -> dict[str, float]:
     """kWh in the readings later in the day than ``after`` (HH:MM:SS)."""
-    totals = dict.fromkeys(("solar", "battery", "grid", "sent"), 0.0)
+    totals = dict.fromkeys(("solar", "battery", "grid", "sent", "charge"), 0.0)
     for row in rows:
         if datetime.fromisoformat(row["upload_time"]).strftime("%H:%M:%S") <= after:
             continue
@@ -28,6 +28,8 @@ def _remaining(rows: list[dict[str, str]], after: str) -> dict[str, float]:
             ("battery", battery),
             ("grid", load - solar - battery),
             ("sent", feed_in),
+            # Spare solar going into the battery; charging from the grid is left out.
+            ("charge", min(max(-pbat, 0.0), max(ppv - solar, 0.0))),
         ):
             totals[key] += watts / READINGS_PER_HOUR / 1000
     return totals

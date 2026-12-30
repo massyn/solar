@@ -30,82 +30,115 @@ function down(x0, w0, y0, x1, w1, y1) {
     `C${x1 + w1},${mid} ${x0 + w0},${mid} ${x0 + w0},${y0}Z`;
 }
 
-export function sankey({ width, left, right, links }) {
-  const estimating = [...left, ...right].some((n) => n.more > 0);
-  const height = estimating ? 300 : 240;
+// A percentage is a share of the finished period, so it has no "so far".
+export function amountText(value, unit) {
+  if (unit !== "%") return value.toFixed(1);
+  return value > 0 && value < 0.5 ? "<1%" : `${Math.round(value)}%`;
+}
+
+// `columns` is two or three lists of nodes, left to right. A middle node has flows
+// both in and out, which need not be equal (a battery keeps some for later).
+// `links` are stacked on their nodes in the order given.
+export function sankey({ width, columns, links, unit }) {
+  const percent = unit === "%";
+  const suffix = percent ? "" : " kWh";
+  const estimating = links.some((l) => l.more > 0);
+  const height = estimating ? 360 : 260;
   const gap = estimating ? 50 : 34; // room for the label even beside a sliver
   const margin = 78;
   const node = 12;
   const full = (item) => item.value + (item.more || 0);
-  const total = (nodes) => nodes.reduce((sum, n) => sum + full(n), 0);
+  const through = (key, end) =>
+    links.filter((l) => l[end] === key).reduce((sum, l) => sum + full(l), 0);
+  const size = (n) => Math.max(through(n.key, "from"), through(n.key, "to"));
+  const total = (nodes) => nodes.reduce((sum, n) => sum + size(n), 0);
   const scale = Math.min(
-    ...[left, right].map((side) => (height - gap * side.length) / (total(side) || 1)),
+    ...columns.map((nodes) => (height - gap * nodes.length) / (total(nodes) || 1)),
   );
   const svg = document.createElementNS(NS, "svg");
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", links.map((l) =>
-    `${l.from} to ${l.to} ${l.value.toFixed(1)} kWh` +
-    (l.more ? `, ${full(l).toFixed(1)} expected` : "")).join("; "));
+    `${l.from} to ${l.to} ${amountText(percent ? full(l) : l.value, unit)}${suffix}` +
+    (l.more && !percent ? `, ${full(l).toFixed(1)} expected` : "")).join("; "));
 
-  const place = (nodes) => {
-    const used = total(nodes) * scale + gap * (nodes.length - 1);
-    let y = (height - used) / 2;
-    return new Map(nodes.map((n) => {
-      const placed = { ...n, y, h: full(n) * scale, filled: 0 };
-      y += placed.h + gap;
-      return [n.key, placed];
-    }));
-  };
-  const from = place(left);
-  const to = place(right);
+  const step = (width - 2 * margin - node) / (columns.length - 1);
+  const placed = new Map();
+  columns.forEach((nodes, column) => {
+    let y = (height - total(nodes) * scale - gap * (nodes.length - 1)) / 2;
+    for (const n of nodes) {
+      const h = size(n) * scale;
+      placed.set(n.key, { ...n, column, x: margin + column * step, y, h, in: 0, out: 0 });
+      y += h + gap;
+    }
+  });
 
   for (const link of links) {
-    const a = from.get(link.from);
-    const b = to.get(link.to);
+    const a = placed.get(link.from);
+    const b = placed.get(link.to);
     for (const [amount, expected] of [[link.value, false], [link.more || 0, true]]) {
       const h = amount * scale;
       if (h > 0) {
         const look = paint(link.colour, expected);
         add(svg, "path", {
-          d: across(margin + node, a.y + a.filled, h, width - margin - node, b.y + b.filled, h),
+          d: across(a.x + node, a.y + a.out, h, b.x, b.y + b.in, h),
           ...look,
           class: `ribbon ${look.class}`,
         });
       }
-      a.filled += h;
-      b.filled += h;
+      a.out += h;
+      b.in += h;
     }
   }
-  for (const [side, x, textX, anchor] of [
-    [from, margin, margin - 8, "end"],
-    [to, width - margin - node, width - margin + 8, "start"],
-  ]) {
-    for (const n of side.values()) {
-      const solid = n.value * scale;
-      add(svg, "rect", { x, y: n.y, width: node, height: Math.max(solid, 2), ...paint(n.colour, false) });
-      if (n.more > 0) {
-        add(svg, "rect", { x, y: n.y + solid, width: node, height: n.more * scale, ...paint(n.colour, true) });
-      }
-      const lines = n.more > 0
-        ? [[n.label, "muted"], [`~${full(n).toFixed(1)} kWh`], [`${n.value.toFixed(1)} so far`, "muted"]]
-        : [[n.label, "muted"], [`${n.value.toFixed(1)} kWh`]];
-      lines.forEach(([text, className = ""], i) => {
-        const y = n.y + n.h / 2 + (i - (lines.length - 1) / 2) * 15 + 4;
-        add(svg, "text", { x: textX, y, "text-anchor": anchor, class: className }, text);
-      });
+
+  for (const n of placed.values()) {
+    const middle = n.column > 0 && n.column < columns.length - 1;
+    // The actual and expected totals on each side of the node that has flows.
+    const sides = ["to", "from"]
+      .map((end) => links.filter((l) => l[end] === n.key))
+      .filter((own) => own.length)
+      .map((own) => ({
+        value: own.reduce((sum, l) => sum + l.value, 0),
+        total: own.reduce((sum, l) => sum + full(l), 0),
+      }));
+    const solid = Math.max(0, ...sides.map((side) => side.value)) * scale;
+    add(svg, "rect", { x: n.x, y: n.y, width: node, height: Math.max(solid, 2), ...paint(n.colour, false) });
+    if (n.h > solid) {
+      add(svg, "rect", { x: n.x, y: n.y + solid, width: node, height: n.h - solid, ...paint(n.colour, true) });
     }
+
+    const expected = sides.some((side) => side.total > side.value);
+    // A line per side, so a middle node reads "in" then "out".
+    const lines = [[n.label, "muted"]];
+    sides.forEach((side, i) => {
+      const after = sides.length > 1 ? [" in", " out"][i] : suffix;
+      lines.push([`${expected ? "~" : ""}${amountText(side.total, unit)}${after}`]);
+      if (expected && !percent) lines.push([`${side.value.toFixed(1)} so far`, "muted"]);
+    });
+    const [x, anchor] = middle ? [n.x + node / 2, "middle"]
+      : n.column === 0 ? [n.x - 8, "end"] : [n.x + node + 8, "start"];
+    const top = middle
+      ? Math.max(12, n.y - 8 - (lines.length - 1) * 14)
+      : n.y + n.h / 2 - ((lines.length - 1) * 15) / 2 + 4;
+    if (middle) {
+      // Ribbons pass behind a middle node's label, so it gets its own backing.
+      add(svg, "rect", { x: x - 36, y: top - 13, width: 72, height: lines.length * 14 + 4, rx: 6, class: "backing" });
+    }
+    lines.forEach(([text, className = ""], i) => {
+      add(svg, "text", { x, y: top + i * (middle ? 14 : 15), "text-anchor": anchor, class: className }, text);
+    });
   }
   return svg;
 }
 
 // One row per day. `right` series stack rightwards from a shared axis and `left`
 // series leftwards; ribbons join each series to the same one on the next day.
-export function timeline({ width, days, left = [], right, label, tip }) {
+export function timeline({ width, days, left = [], right, label, tip, unit }) {
+  const percent = unit === "%";
   const row = 40;
   const bar = 18;
   const dates = 78;
-  const figure = 38;
+  const figure = percent ? 0 : 46; // room for a year's total; every % row is 100
   const amount = (day, key) => day[key] + (day.more?.[key] || 0);
   const sum = (day, series) => series.reduce((total, s) => total + amount(day, s.key), 0);
   const figures = (day, series) => `${day.more ? "~" : ""}${sum(day, series).toFixed(1)}`;
@@ -119,7 +152,7 @@ export function timeline({ width, days, left = [], right, label, tip }) {
   const height = days.length * row;
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "Daily totals, newest first. The table below has the figures.");
+  svg.setAttribute("aria-label", "Totals by period, newest first. The table below has the figures.");
 
   const spans = days.map((day) => {
     const found = new Map();
@@ -159,7 +192,18 @@ export function timeline({ width, days, left = [], right, label, tip }) {
     }
     const baseline = y + 13;
     add(svg, "text", { x: 0, y: baseline, class: "muted" }, label(day));
-    add(svg, "text", { x: width, y: baseline, "text-anchor": "end" }, figures(day, right));
+    if (percent) {
+      // The figures sit on the segments, where there is room for them.
+      for (const s of right) {
+        const { x, w } = spans[i].get(s.key);
+        if (w >= 34) {
+          add(svg, "text", { x: x + w / 2, y: baseline, "text-anchor": "middle", class: "on-bar" },
+            `${day.more ? "~" : ""}${amountText(amount(day, s.key), unit)}`);
+        }
+      }
+    } else {
+      add(svg, "text", { x: width, y: baseline, "text-anchor": "end" }, figures(day, right));
+    }
     if (left.length) {
       add(svg, "text", { x: start - 4, y: baseline, "text-anchor": "end" }, figures(day, left));
     }
