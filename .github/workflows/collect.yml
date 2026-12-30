@@ -95,7 +95,7 @@ jobs:
 
       - name: Build the site
         run: |
-          pip install -q python-dotenv
+          pip install -q python-dotenv PyYAML
           python build_site.py
 
       - uses: actions/upload-pages-artifact@v5

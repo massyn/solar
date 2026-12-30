@@ -2,6 +2,11 @@
   --solar: #c98500;
   --battery: #199e70;
   --grid-power: #9085e9;
+  /* The tariff bands, in the order tariff.yaml lists them. */
+  --band0: #d55181;
+  --band1: #3987e5;
+  --band2: #199e70;
+  --band3: #9085e9;
 }
 
 .report { max-width: 720px; }
@@ -17,6 +22,10 @@ svg text.total { font-size: 28px; font-weight: 600; }
 .battery { fill: var(--battery); }
 .grid-power { fill: var(--grid-power); }
 .house { fill: var(--soft-colour); }
+.band0 { fill: var(--band0); }
+.band1 { fill: var(--band1); }
+.band2 { fill: var(--band2); }
+.band3 { fill: var(--band3); }
 .ribbon { opacity: 0.35; }
 .ribbon.expected { opacity: 0.55; }
 .faint { opacity: 0.25; }
@@ -37,6 +46,10 @@ svg.patterns { position: absolute; width: 0; height: 0; }
 .key.solar { background: var(--solar); }
 .key.battery { background: var(--battery); }
 .key.grid-power { background: var(--grid-power); }
+.key.band0 { background: var(--band0); }
+.key.band1 { background: var(--band1); }
+.key.band2 { background: var(--band2); }
+.key.band3 { background: var(--band3); }
 .key.striped {
   background: repeating-linear-gradient(45deg, var(--bs-secondary-color) 0 2px, transparent 2px 4px);
 }
