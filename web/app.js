@@ -1,48 +1,11 @@
 import { bases, expectedMore, group, share, toDays } from "./energy.js";
 import { amountText, sankey, timeline } from "./charts.js";
+import { costReport } from "./cost.js";
+import {
+  card, element, GRAINS, heading, legend, shortDate, table, tipTitle, todayInBrisbane,
+} from "./ui.js";
 
 const kwh = (value) => `${value.toFixed(1)} kWh`;
-const dateText = (date, options) =>
-  new Date(`${date}T00:00:00`).toLocaleDateString("en-AU", options);
-const shortDate = (date) => dateText(date, { weekday: "short", day: "numeric", month: "short" });
-const dayMonth = (date) => dateText(date, { day: "numeric", month: "short" });
-const todayInBrisbane = () =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Brisbane" }).format(new Date());
-
-// How each grain names a row, its current period and an older newest one.
-const GRAINS = {
-  daily: {
-    name: "Daily", step: "day by day", current: "Today so far", latest: "Latest day",
-    label: (row) => shortDate(row.date),
-  },
-  weekly: {
-    name: "Weekly", step: "week by week", current: "This week so far", latest: "Latest week",
-    label: (row) => `w/c ${dayMonth(row.date)}`,
-  },
-  monthly: {
-    name: "Monthly", step: "month by month", current: "This month so far", latest: "Latest month",
-    label: (row) => dateText(row.date, { month: "short", year: "numeric" }),
-  },
-  yearly: {
-    name: "Yearly", step: "year by year", current: "This year so far", latest: "Latest year",
-    label: (row) => row.date.slice(0, 4),
-  },
-};
-
-// The newest period, with the days it covers.
-function heading(row, grain) {
-  const title = row.to === todayInBrisbane() ? grain.current : grain.latest;
-  if (grain === GRAINS.daily) return `${title}, ${shortDate(row.date)}`;
-  const range = row.from === row.to ? dayMonth(row.to) : `${dayMonth(row.from)} to ${dayMonth(row.to)}`;
-  return `${title}, ${range}`;
-}
-
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text) node.textContent = text;
-  return node;
-}
 
 // "8.6 kWh", or for the day in progress "8.6 kWh so far, ~21.8 expected". A
 // percentage is of the finished day, so it is only the one figure.
@@ -53,50 +16,6 @@ function soFar(day, key, unit) {
   }
   if (!day.more) return kwh(day[key]);
   return `${kwh(day[key])} so far, ~${(day[key] + day.more[key]).toFixed(1)} expected`;
-}
-
-function card(title) {
-  const outer = element("div", "card mb-3");
-  const body = element("div", "card-body px-2");
-  body.append(element("h2", "h6 px-1", title));
-  outer.append(body);
-  return [outer, body];
-}
-
-function legend(items, estimating) {
-  const line = element("div", "x-small px-1 mb-2 d-flex gap-3 flex-wrap");
-  for (const [className, label] of items) {
-    const item = element("span");
-    item.append(element("span", `key ${className}`), label);
-    line.append(item);
-  }
-  if (estimating) {
-    const item = element("span");
-    item.append(element("span", "key striped"), "Striped: still expected today");
-    line.append(item);
-  }
-  return line;
-}
-
-function table(columns, rows, grain, unit) {
-  const details = element("details", "px-1 mt-2");
-  details.append(element("summary", "x-small", `Show as a table (${unit})`));
-  const grid = element("table", "table table-sm x-small mt-2");
-  const head = grid.createTHead().insertRow();
-  for (const [label] of [["Date"], ...columns]) head.append(element("th", "", label));
-  const body = grid.createTBody();
-  for (const data of rows) {
-    const row = body.insertRow();
-    const percent = unit === "%";
-    const state = percent ? "expected" : "so far";
-    row.insertCell().textContent = data.more ? `${grain.label(data)} (${state})` : grain.label(data);
-    for (const [, key] of columns) {
-      const value = percent ? data[key] + (data.more?.[key] ?? 0) : data[key];
-      row.insertCell().textContent = amountText(value, unit);
-    }
-  }
-  details.append(grid);
-  return details;
 }
 
 // Where the power went: solar and grid in, the battery between, house and export out.
@@ -126,12 +45,6 @@ function flows(day, width, unit) {
       link("grid", "house", "grid", "grid-power"),
     ],
   });
-}
-
-// A hover or tap on a row: its dates, then the figures.
-function tipTitle(row, grain) {
-  if (grain === GRAINS.daily) return grain.label(row);
-  return `${grain.label(row)} (${row.days} ${row.days === 1 ? "day" : "days"} of data)`;
 }
 
 function consumption(rows, grain, width, unit) {
@@ -234,14 +147,15 @@ async function load(path) {
 async function main() {
   const status = document.getElementById("status");
   try {
-    const [csv, updated, estimate] = await Promise.all(
-      ["daily_energy.csv", "updated.txt", "estimate.json"].map(load),
+    const [csv, updated, estimate, priced] = await Promise.all(
+      ["daily_energy.csv", "updated.txt", "estimate.json", "cost.json"].map(load),
     );
     const days = toDays(csv);
     if (!days.length) {
       status.textContent = "No data yet.";
       return;
     }
+    const tariff = JSON.parse(priced);
     const expected = expectedMore(days[0], JSON.parse(estimate), todayInBrisbane());
     const stamp = updated.trim();
     if (stamp) {
@@ -250,19 +164,41 @@ async function main() {
     }
     let grain = GRAINS.daily;
     let unit = "kWh";
+    // The Cost tab has its own choice, between energy and money.
+    let costUnit = "$";
     let estimating = false;
     const toggle = document.getElementById("estimate");
     const units = document.getElementById("unit");
     let drawnWidth = 0;
     const picker = document.getElementById("grain");
+    // The top bar's switches are those of the tab on show. Cost is from actual
+    // readings, so it has no estimate.
+    const switches = () => {
+      const onCost = document.querySelector("#cost.active") !== null;
+      const chosen = onCost ? costUnit : unit;
+      toggle.hidden = onCost;
+      units.replaceChildren(...["kWh", onCost ? "$" : "%"].map((choice) => {
+        const button = element("button", "btn btn-outline-light unit", choice);
+        button.type = "button";
+        button.classList.toggle("active", choice === chosen);
+        button.setAttribute("aria-pressed", String(choice === chosen));
+        button.addEventListener("click", () => {
+          if (onCost) costUnit = choice;
+          else unit = choice;
+          draw();
+        });
+        return button;
+      }));
+    };
     const draw = () => {
+      switches();
       // Card padding is taken off the column the charts sit in.
       drawnWidth = Math.round(document.querySelector(".tab-content").clientWidth - 16);
-      const key = Object.keys(GRAINS).find((name) => GRAINS[name] === grain);
       days[0].more = estimating ? expected : null;
-      const rows = group(days, key);
+      const rows = group(days, grain.key);
       document.getElementById("consumption").replaceChildren(...consumption(rows, grain, drawnWidth, unit));
       document.getElementById("grid").replaceChildren(...gridReport(rows, grain, drawnWidth, unit));
+      document.getElementById("cost").replaceChildren(...costReport(tariff, grain, drawnWidth, costUnit));
       for (const button of picker.children) {
         button.setAttribute("aria-pressed", String(button.textContent === grain.name));
         button.classList.toggle("active", button.textContent === grain.name);
@@ -270,10 +206,6 @@ async function main() {
       toggle.setAttribute("aria-pressed", String(estimating));
       toggle.classList.toggle("active", estimating);
       toggle.textContent = `Estimate ${estimating ? "on" : "off"}`;
-      for (const button of units.children) {
-        button.setAttribute("aria-pressed", String(button.textContent === unit));
-        button.classList.toggle("active", button.textContent === unit);
-      }
     };
     for (const choice of Object.values(GRAINS)) {
       const button = element("button", "btn btn-outline-secondary grain", choice.name);
@@ -284,23 +216,14 @@ async function main() {
       });
       picker.append(button);
     }
-    for (const choice of ["kWh", "%"]) {
-      const button = element("button", "btn btn-outline-light unit", choice);
-      button.type = "button";
-      button.addEventListener("click", () => {
-        unit = choice;
-        draw();
-      });
-      units.append(button);
-    }
     // There is nothing to estimate unless the newest day is still today.
     toggle.disabled = !expected;
     toggle.addEventListener("click", () => {
       estimating = !estimating;
       draw();
     });
+    document.addEventListener("shown.bs.tab", switches);
     status.hidden = true;
-    toggle.hidden = false;
     picker.hidden = false;
     units.hidden = false;
     draw();

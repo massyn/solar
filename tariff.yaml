@@ -1,0 +1,23 @@
+# Electricity tariff behind the Cost tab. Rates are dollars per kWh.
+
+# Hours from UTC that the times below are in: 10 is AEST, with no daylight saving.
+utc_offset: 10
+
+# What drawing from the grid costs. A band runs from `from` up to `to`, and may
+# run over midnight. The one without times covers every other time. Keep the
+# times in quotes.
+bands:
+  - name: Peak
+    rate: 0.473077
+    from: "16:00"
+    to: "21:00"
+  - name: Shoulder
+    rate: 0.250426
+    from: "21:00"
+    to: "11:00"
+  - name: Off-peak
+    rate: 0.069146
+
+# What sending to the grid adds to the bill. Negative is a credit.
+feed_in:
+  rate: -0.030000

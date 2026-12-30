@@ -32,6 +32,7 @@ function down(x0, w0, y0, x1, w1, y1) {
 
 // A percentage is a share of the finished period, so it has no "so far".
 export function amountText(value, unit) {
+  if (unit === "$") return `${value <= -0.005 ? "-" : ""}$${Math.abs(value).toFixed(2)}`;
   if (unit !== "%") return value.toFixed(1);
   return value > 0 && value < 0.5 ? "<1%" : `${Math.round(value)}%`;
 }
@@ -41,7 +42,7 @@ export function amountText(value, unit) {
 // `links` are stacked on their nodes in the order given.
 export function sankey({ width, columns, links, unit }) {
   const percent = unit === "%";
-  const suffix = percent ? "" : " kWh";
+  const suffix = unit === "kWh" ? " kWh" : "";
   const estimating = links.some((l) => l.more > 0);
   const height = estimating ? 360 : 260;
   const gap = estimating ? 50 : 34; // room for the label even beside a sliver
@@ -138,10 +139,11 @@ export function timeline({ width, days, left = [], right, label, tip, unit }) {
   const row = 40;
   const bar = 18;
   const dates = 78;
-  const figure = percent ? 0 : 46; // room for a year's total; every % row is 100
+  // Room for a year's total, wider with a dollar sign; every % row is 100.
+  const figure = percent ? 0 : unit === "$" ? 58 : 46;
   const amount = (day, key) => day[key] + (day.more?.[key] || 0);
   const sum = (day, series) => series.reduce((total, s) => total + amount(day, s.key), 0);
-  const figures = (day, series) => `${day.more ? "~" : ""}${sum(day, series).toFixed(1)}`;
+  const figures = (day, series) => `${day.more ? "~" : ""}${amountText(sum(day, series), unit)}`;
   const maxLeft = Math.max(0, ...days.map((d) => sum(d, left)));
   const maxRight = Math.max(0, ...days.map((d) => sum(d, right)));
   const start = dates + (left.length ? figure : 0);
