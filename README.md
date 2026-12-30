@@ -22,6 +22,9 @@ GitHub Pages after each run.
 - Solar to the house = generated, less exported and less solar put into the battery.
 - Battery = discharged. Grid = imported, less what went into the battery.
 
+While a day is in progress, the striped part is an estimate of what is left of it: the
+average of the same hours over the last 7 complete days of 5-minute readings.
+
 To preview it: `python build_site.py`, then `python -m http.server -d .cache/site`.
 
 ## Schedule

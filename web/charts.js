@@ -1,4 +1,5 @@
 // The two SVG drawings: a one-day Sankey and a flow of days running downwards.
+// A `more` amount is what is still expected, drawn striped after the actual one.
 
 const NS = "http://www.w3.org/2000/svg";
 
@@ -17,6 +18,11 @@ function across(x0, y0, h0, x1, y1, h1) {
     `C${mid},${y1 + h1} ${mid},${y0 + h0} ${x0},${y0 + h0}Z`;
 }
 
+// Solid for what has happened, striped (patterns in index.html) for what has not.
+function paint(colour, expected) {
+  return expected ? { fill: `url(#stripe-${colour})`, class: "expected" } : { class: colour };
+}
+
 // The same, running down the page from one row's bar to the next.
 function down(x0, w0, y0, x1, w1, y1) {
   const mid = (y0 + y1) / 2;
@@ -25,24 +31,28 @@ function down(x0, w0, y0, x1, w1, y1) {
 }
 
 export function sankey({ width, left, right, links }) {
-  const height = 240;
-  const gap = 34; // room for a two-line label even beside a sliver
+  const estimating = [...left, ...right].some((n) => n.more > 0);
+  const height = estimating ? 300 : 240;
+  const gap = estimating ? 50 : 34; // room for the label even beside a sliver
   const margin = 78;
   const node = 12;
-  const total = (nodes) => nodes.reduce((sum, n) => sum + n.value, 0);
+  const full = (item) => item.value + (item.more || 0);
+  const total = (nodes) => nodes.reduce((sum, n) => sum + full(n), 0);
   const scale = Math.min(
     ...[left, right].map((side) => (height - gap * side.length) / (total(side) || 1)),
   );
   const svg = document.createElementNS(NS, "svg");
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", links.map((l) => `${l.from} to ${l.to} ${l.value.toFixed(1)} kWh`).join(", "));
+  svg.setAttribute("aria-label", links.map((l) =>
+    `${l.from} to ${l.to} ${l.value.toFixed(1)} kWh` +
+    (l.more ? `, ${full(l).toFixed(1)} expected` : "")).join("; "));
 
   const place = (nodes) => {
     const used = total(nodes) * scale + gap * (nodes.length - 1);
     let y = (height - used) / 2;
     return new Map(nodes.map((n) => {
-      const placed = { ...n, y, h: n.value * scale, filled: 0 };
+      const placed = { ...n, y, h: full(n) * scale, filled: 0 };
       y += placed.h + gap;
       return [n.key, placed];
     }));
@@ -53,25 +63,37 @@ export function sankey({ width, left, right, links }) {
   for (const link of links) {
     const a = from.get(link.from);
     const b = to.get(link.to);
-    const h = link.value * scale;
-    if (h > 0) {
-      add(svg, "path", {
-        d: across(margin + node, a.y + a.filled, h, width - margin - node, b.y + b.filled, h),
-        class: `ribbon ${link.className}`,
-      });
+    for (const [amount, expected] of [[link.value, false], [link.more || 0, true]]) {
+      const h = amount * scale;
+      if (h > 0) {
+        const look = paint(link.colour, expected);
+        add(svg, "path", {
+          d: across(margin + node, a.y + a.filled, h, width - margin - node, b.y + b.filled, h),
+          ...look,
+          class: `ribbon ${look.class}`,
+        });
+      }
+      a.filled += h;
+      b.filled += h;
     }
-    a.filled += h;
-    b.filled += h;
   }
   for (const [side, x, textX, anchor] of [
     [from, margin, margin - 8, "end"],
     [to, width - margin - node, width - margin + 8, "start"],
   ]) {
     for (const n of side.values()) {
-      add(svg, "rect", { x, y: n.y, width: node, height: Math.max(n.h, 2), rx: 2, class: n.className });
-      const middle = n.y + n.h / 2;
-      add(svg, "text", { x: textX, y: middle - 2, "text-anchor": anchor, class: "muted" }, n.label);
-      add(svg, "text", { x: textX, y: middle + 13, "text-anchor": anchor }, `${n.value.toFixed(1)} kWh`);
+      const solid = n.value * scale;
+      add(svg, "rect", { x, y: n.y, width: node, height: Math.max(solid, 2), ...paint(n.colour, false) });
+      if (n.more > 0) {
+        add(svg, "rect", { x, y: n.y + solid, width: node, height: n.more * scale, ...paint(n.colour, true) });
+      }
+      const lines = n.more > 0
+        ? [[n.label, "muted"], [`~${full(n).toFixed(1)} kWh`], [`${n.value.toFixed(1)} so far`, "muted"]]
+        : [[n.label, "muted"], [`${n.value.toFixed(1)} kWh`]];
+      lines.forEach(([text, className = ""], i) => {
+        const y = n.y + n.h / 2 + (i - (lines.length - 1) / 2) * 15 + 4;
+        add(svg, "text", { x: textX, y, "text-anchor": anchor, class: className }, text);
+      });
     }
   }
   return svg;
@@ -84,7 +106,9 @@ export function timeline({ width, days, left = [], right, label, tip }) {
   const bar = 18;
   const dates = 78;
   const figure = 38;
-  const sum = (day, series) => series.reduce((total, s) => total + day[s.key], 0);
+  const amount = (day, key) => day[key] + (day.more?.[key] || 0);
+  const sum = (day, series) => series.reduce((total, s) => total + amount(day, s.key), 0);
+  const figures = (day, series) => `${day.more ? "~" : ""}${sum(day, series).toFixed(1)}`;
   const maxLeft = Math.max(0, ...days.map((d) => sum(d, left)));
   const maxRight = Math.max(0, ...days.map((d) => sum(d, right)));
   const start = dates + (left.length ? figure : 0);
@@ -102,8 +126,11 @@ export function timeline({ width, days, left = [], right, label, tip }) {
     for (const [series, direction] of [[left, -1], [right, 1]]) {
       let edge = axis;
       for (const s of series) {
-        const size = day[s.key] * scale;
-        found.set(s.key, { x: direction < 0 ? edge - size : edge, w: size });
+        const size = amount(day, s.key) * scale;
+        const x = direction < 0 ? edge - size : edge;
+        // The actual part sits nearer the axis, the expected part beyond it.
+        const solid = day[s.key] * scale;
+        found.set(s.key, { x, w: size, solid, direction });
         edge += direction * size;
       }
     }
@@ -113,19 +140,28 @@ export function timeline({ width, days, left = [], right, label, tip }) {
   days.forEach((day, i) => {
     const y = i * row + (row - bar) / 2;
     for (const s of [...left, ...right]) {
-      const { x, w } = spans[i].get(s.key);
+      const { x, w, solid, direction } = spans[i].get(s.key);
       if (i + 1 < days.length) {
         const next = spans[i + 1].get(s.key);
-        add(svg, "path", { d: down(x, w, y + bar, next.x, next.w, y + row), class: `ribbon ${s.className}` });
+        add(svg, "path", { d: down(x, w, y + bar, next.x, next.w, y + row), class: `ribbon ${s.colour}` });
       }
       // The 2px taken off leaves a gap between neighbouring segments.
-      if (w > 0) add(svg, "rect", { x: x + 1, y, width: Math.max(w - 2, 1), height: bar, rx: 2, class: s.className });
+      if (w <= 0) continue;
+      const box = { y, height: bar, rx: 2 };
+      const inner = Math.max(w - 2, 1);
+      const actual = day.more ? Math.min(solid, inner) : inner;
+      const actualX = direction < 0 ? x + 1 + inner - actual : x + 1;
+      add(svg, "rect", { ...box, x: actualX, width: actual, ...paint(s.colour, false) });
+      if (inner > actual) {
+        const moreX = direction < 0 ? x + 1 : x + 1 + actual;
+        add(svg, "rect", { ...box, x: moreX, width: inner - actual, ...paint(s.colour, true) });
+      }
     }
     const baseline = y + 13;
     add(svg, "text", { x: 0, y: baseline, class: "muted" }, label(day));
-    add(svg, "text", { x: width, y: baseline, "text-anchor": "end" }, sum(day, right).toFixed(1));
+    add(svg, "text", { x: width, y: baseline, "text-anchor": "end" }, figures(day, right));
     if (left.length) {
-      add(svg, "text", { x: start - 4, y: baseline, "text-anchor": "end" }, sum(day, left).toFixed(1));
+      add(svg, "text", { x: start - 4, y: baseline, "text-anchor": "end" }, figures(day, left));
     }
     hover(add(svg, "rect", { x: 0, y: i * row, width, height: row, class: "hit" }), tip(day));
   });

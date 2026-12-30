@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { toDays } from "../../web/energy.js";
+import { expectedMore, toDays } from "../../web/energy.js";
 
 const header = "the_date,epv,e_input,e_output,e_charge,e_discharge,e_grid_charge";
 
@@ -15,4 +15,13 @@ test("splits a day into sources, counting grid charging once", () => {
 test("newest first, without the all-zero days", () => {
   const days = toDays(`${header}\n2026-01-01,1,0,0,0,0,0\n2026-01-02,2,0,0,0,0,0\n2025-12-31,0,0,0,0,0,0`);
   assert.deepEqual(days.map((day) => day.date), ["2026-01-02", "2026-01-01"]);
+});
+
+test("an estimate applies only to today's own figures", () => {
+  const estimate = { date: "2026-01-02", remaining: { solar: 1, battery: 2, grid: 3, sent: 4 } };
+  const day = { date: "2026-01-02" };
+  const more = expectedMore(day, estimate, "2026-01-02");
+  assert.deepEqual([more.house, more.drawn, more.sent], [6, 3, 4]);
+  assert.equal(expectedMore(day, estimate, "2026-01-03"), null);
+  assert.equal(expectedMore({ date: "2026-01-01" }, estimate, "2026-01-02"), null);
 });

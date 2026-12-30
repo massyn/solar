@@ -5,6 +5,7 @@ python build_site.py      # into .cache/site, or SITE_DIR
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import shutil
@@ -12,14 +13,17 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from estimate import estimate
+
 logger = logging.getLogger("build_site")
 
 WEB_DIR = Path(__file__).parent / "web"
 
 
 def build(data_dir: Path, site_dir: Path) -> None:
-    """Copy the pages, join the yearly totals into one file and note the time of
-    the newest reading. Only these are published, not the 5-minute readings."""
+    """Copy the pages, join the yearly totals into one file, note the time of the
+    newest reading and what its day is still expected to add. The 5-minute
+    readings themselves are not published."""
     shutil.copytree(WEB_DIR, site_dir, dirs_exist_ok=True)
 
     years = sorted(data_dir.glob("daily_energy/*.csv"))
@@ -37,6 +41,9 @@ def build(data_dir: Path, site_dir: Path) -> None:
     if readings:
         newest = readings[-1].read_text(encoding="utf-8").splitlines()[-1].split(",")[0]
     (site_dir / "updated.txt").write_text(newest + "\n", encoding="utf-8")
+    (site_dir / "estimate.json").write_text(
+        json.dumps(estimate(data_dir)), encoding="utf-8"
+    )
 
 
 def main() -> None:

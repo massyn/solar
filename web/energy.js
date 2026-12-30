@@ -27,6 +27,13 @@ export function dailyFlows(row) {
   };
 }
 
+// What the rest of the newest day is expected to add, if that day is still today.
+export function expectedMore(day, estimate, today) {
+  if (day.date !== today || estimate.date !== today) return null;
+  const { solar, battery, grid, sent } = estimate.remaining;
+  return { solar, battery, grid, sent, house: solar + battery + grid, drawn: grid };
+}
+
 // Newest first. A day AlphaESS has no history for comes back as all zeros.
 export function toDays(csv) {
   return parseCsv(csv)

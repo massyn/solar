@@ -1,4 +1,4 @@
-import { toDays } from "./energy.js";
+import { expectedMore, toDays } from "./energy.js";
 import { sankey, timeline } from "./charts.js";
 
 const kwh = (value) => `${value.toFixed(1)} kWh`;
@@ -20,6 +20,12 @@ function element(tag, className, text) {
   return node;
 }
 
+// "8.6 kWh", or for the day in progress "8.6 kWh so far, ~21.8 expected".
+function soFar(day, key) {
+  if (!day.more) return kwh(day[key]);
+  return `${kwh(day[key])} so far, ~${(day[key] + day.more[key]).toFixed(1)} expected`;
+}
+
 function card(title) {
   const outer = element("div", "card mb-3");
   const body = element("div", "card-body px-2");
@@ -28,11 +34,16 @@ function card(title) {
   return [outer, body];
 }
 
-function legend(items) {
+function legend(items, estimating) {
   const line = element("div", "x-small px-1 mb-2 d-flex gap-3 flex-wrap");
   for (const [className, label] of items) {
     const item = element("span");
     item.append(element("span", `key ${className}`), label);
+    line.append(item);
+  }
+  if (estimating) {
+    const item = element("span");
+    item.append(element("span", "key striped"), "Striped: still expected today");
     line.append(item);
   }
   return line;
@@ -47,7 +58,7 @@ function table(columns, days) {
   const body = grid.createTBody();
   for (const day of days) {
     const row = body.insertRow();
-    row.insertCell().textContent = day.date;
+    row.insertCell().textContent = day.more ? `${day.date} (so far)` : day.date;
     for (const [, key] of columns) row.insertCell().textContent = day[key].toFixed(1);
   }
   details.append(grid);
@@ -57,21 +68,24 @@ function table(columns, days) {
 function consumption(days, width) {
   const today = days[0];
   const sources = [
-    { key: "solar", label: "Solar", className: "solar" },
-    { key: "battery", label: "Battery", className: "battery" },
-    { key: "grid", label: "Grid", className: "grid-power" },
+    { key: "solar", label: "Solar", colour: "solar" },
+    { key: "battery", label: "Battery", colour: "battery" },
+    { key: "grid", label: "Grid", colour: "grid-power" },
   ];
-  const [top, topBody] = card(`${heading(today)}: the house used ${kwh(today.house)}`);
+  const [top, topBody] = card(`${heading(today)}: the house used ${soFar(today, "house")}`);
+  const more = today.more ?? {};
   topBody.append(sankey({
     width,
-    left: sources.map((s) => ({ ...s, value: today[s.key] })),
-    right: [{ key: "house", label: "House", className: "house", value: today.house }],
-    links: sources.map((s) => ({ from: s.key, to: "house", value: today[s.key], className: s.className })),
+    left: sources.map((s) => ({ ...s, value: today[s.key], more: more[s.key] })),
+    right: [{ key: "house", label: "House", colour: "house", value: today.house, more: more.house }],
+    links: sources.map((s) => ({
+      from: s.key, to: "house", value: today[s.key], more: more[s.key], colour: s.colour,
+    })),
   }));
 
   const [history, historyBody] = card("Where the house got its power, day by day");
   historyBody.append(
-    legend(sources.map((s) => [s.className, s.label])),
+    legend(sources.map((s) => [s.colour, s.label]), today.more),
     timeline({
       width,
       days,
@@ -79,8 +93,8 @@ function consumption(days, width) {
       label: (day) => shortDate(day.date),
       tip: (day) => [
         shortDate(day.date),
-        ...sources.map((s) => `${s.label}: ${kwh(day[s.key])}`),
-        `House: ${kwh(day.house)}`,
+        ...sources.map((s) => `${s.label}: ${soFar(day, s.key)}`),
+        `House: ${soFar(day, "house")}`,
       ].join("\n"),
     }),
     table([["Solar", "solar"], ["Battery", "battery"], ["Grid", "grid"], ["House", "house"]], days),
@@ -90,35 +104,39 @@ function consumption(days, width) {
 
 function gridReport(days, width) {
   const today = days[0];
-  const [top, topBody] = card(`${heading(today)}: sent ${kwh(today.sent)}, drew ${kwh(today.drawn)}`);
+  const more = today.more ?? {};
+  // Short, as the figures so far are on the drawing below.
+  const [top, topBody] = card(today.more
+    ? `${heading(today)}: expect ~${(today.sent + more.sent).toFixed(1)} kWh sent, ~${(today.drawn + more.drawn).toFixed(1)} kWh drawn`
+    : `${heading(today)}: sent ${kwh(today.sent)}, drew ${kwh(today.drawn)}`);
   topBody.append(sankey({
     width,
     left: [
-      { key: "solar", label: "Solar", className: "solar", value: today.sent },
-      { key: "drawn", label: "From grid", className: "grid-power", value: today.drawn },
+      { key: "solar", label: "Solar", colour: "solar", value: today.sent, more: more.sent },
+      { key: "drawn", label: "From grid", colour: "grid-power", value: today.drawn, more: more.drawn },
     ],
     right: [
-      { key: "sent", label: "To grid", className: "solar", value: today.sent },
-      { key: "house", label: "House", className: "house", value: today.grid },
-      { key: "battery", label: "Battery", className: "battery", value: today.gridToBattery },
+      { key: "sent", label: "To grid", colour: "solar", value: today.sent, more: more.sent },
+      { key: "house", label: "House", colour: "house", value: today.grid, more: more.grid },
+      { key: "battery", label: "Battery", colour: "battery", value: today.gridToBattery },
     ],
     links: [
-      { from: "solar", to: "sent", value: today.sent, className: "solar" },
-      { from: "drawn", to: "house", value: today.grid, className: "grid-power" },
-      { from: "drawn", to: "battery", value: today.gridToBattery, className: "grid-power" },
+      { from: "solar", to: "sent", value: today.sent, more: more.sent, colour: "solar" },
+      { from: "drawn", to: "house", value: today.grid, more: more.grid, colour: "grid-power" },
+      { from: "drawn", to: "battery", value: today.gridToBattery, colour: "grid-power" },
     ],
   }));
 
   const [history, historyBody] = card("Out of and into the grid, day by day");
   historyBody.append(
-    legend([["grid-power", "Drawn from the grid (left)"], ["solar", "Sent to the grid (right)"]]),
+    legend([["grid-power", "Drawn from the grid (left)"], ["solar", "Sent to the grid (right)"]], today.more),
     timeline({
       width,
       days,
-      left: [{ key: "drawn", className: "grid-power" }],
-      right: [{ key: "sent", className: "solar" }],
+      left: [{ key: "drawn", colour: "grid-power" }],
+      right: [{ key: "sent", colour: "solar" }],
       label: (day) => shortDate(day.date),
-      tip: (day) => `${shortDate(day.date)}\nDrawn: ${kwh(day.drawn)}\nSent: ${kwh(day.sent)}`,
+      tip: (day) => `${shortDate(day.date)}\nDrawn: ${soFar(day, "drawn")}\nSent: ${soFar(day, "sent")}`,
     }),
     table([["Drawn", "drawn"], ["Sent", "sent"]], days),
   );
@@ -134,12 +152,15 @@ async function load(path) {
 async function main() {
   const status = document.getElementById("status");
   try {
-    const [csv, updated] = await Promise.all([load("daily_energy.csv"), load("updated.txt")]);
+    const [csv, updated, estimate] = await Promise.all(
+      ["daily_energy.csv", "updated.txt", "estimate.json"].map(load),
+    );
     const days = toDays(csv);
     if (!days.length) {
       status.textContent = "No data yet.";
       return;
     }
+    days[0].more = expectedMore(days[0], JSON.parse(estimate), todayInBrisbane());
     const stamp = updated.trim();
     if (stamp) {
       document.getElementById("updated").textContent =

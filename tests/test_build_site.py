@@ -8,7 +8,7 @@ def test_joins_years_and_notes_the_newest_reading(tmp_path):
         (data / "daily_energy" / f"{year}.csv").write_text(f"the_date\n{year}-01-01\n")
         (data / "power" / year).mkdir(parents=True)
         (data / "power" / year / f"{year}-01-01.csv").write_text(
-            f"upload_time,ppv\n{year}-01-01T00:05:00+10:00,0\n"
+            f"upload_time,ppv,load,pbat,feed_in\n{year}-01-01T00:05:00+10:00,0,0,0,0\n"
         )
 
     build(data, tmp_path / "site")

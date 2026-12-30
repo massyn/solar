@@ -12,6 +12,26 @@
   <link rel="stylesheet" href="report.css">
 </head>
 <body>
+  <svg class="patterns" aria-hidden="true">
+    <defs>
+      <pattern id="stripe-solar" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect class="solar faint" width="6" height="6"/>
+        <rect class="solar" width="3" height="6"/>
+      </pattern>
+      <pattern id="stripe-battery" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect class="battery faint" width="6" height="6"/>
+        <rect class="battery" width="3" height="6"/>
+      </pattern>
+      <pattern id="stripe-grid-power" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect class="grid-power faint" width="6" height="6"/>
+        <rect class="grid-power" width="3" height="6"/>
+      </pattern>
+      <pattern id="stripe-house" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect class="house faint" width="6" height="6"/>
+        <rect class="house" width="3" height="6"/>
+      </pattern>
+    </defs>
+  </svg>
   <nav class="navbar sticky-top">
     <div class="container-md report">
       <a class="navbar-brand" href="./"><i class="bi bi-sun"></i> Solar</a>
