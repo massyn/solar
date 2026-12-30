@@ -1,0 +1,29 @@
+:root {
+  --solar: #c98500;
+  --battery: #199e70;
+  --grid-power: #9085e9;
+}
+
+.report { max-width: 720px; }
+.nav-pills { --bs-nav-pills-link-active-bg: var(--secondary-color); }
+.nav-link { min-height: 44px; }
+
+svg { display: block; width: 100%; height: auto; }
+svg text { fill: var(--bs-body-color); font-size: 12px; font-variant-numeric: tabular-nums; }
+svg text.muted { fill: var(--bs-secondary-color); }
+svg text.total { font-size: 28px; font-weight: 600; }
+
+.solar { fill: var(--solar); }
+.battery { fill: var(--battery); }
+.grid-power { fill: var(--grid-power); }
+.house { fill: var(--soft-colour); }
+.ribbon { opacity: 0.35; }
+.hit { fill: transparent; }
+.hit:hover { fill: var(--wash-colour); }
+
+.key { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 2px; margin-right: 0.35rem; }
+.key.solar { background: var(--solar); }
+.key.battery { background: var(--battery); }
+.key.grid-power { background: var(--grid-power); }
+
+#tooltip { position: fixed; pointer-events: none; z-index: 1080; white-space: pre-line; }

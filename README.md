@@ -13,6 +13,17 @@ and keeps it as CSV.
 Times are local to the system, with the UTC offset. A date with no history comes back
 from AlphaESS as zeros in `daily_energy` and has no power file.
 
+## Website
+
+<https://solar.massyn.net> shows where the house's power came from and what went to and
+from the grid, built from `data/daily_energy`. The `Collect` workflow publishes it to
+GitHub Pages after each run.
+
+- Solar to the house = generated, less exported and less solar put into the battery.
+- Battery = discharged. Grid = imported, less what went into the battery.
+
+To preview it: `python build_site.py`, then `python -m http.server -d .cache/site`.
+
 ## Schedule
 
 The `Collect` workflow runs hourly, and on each push to `main` that changes anything
@@ -31,4 +42,4 @@ Copy `.env.example` to `.env`, fill it in, then:
 ./run.sh --start 2026-01-01
 ```
 
-Tests: `pip install pytest`, then `pytest`.
+Tests: `pip install pytest`, then `pytest`, and `node --test tests/web/*.mjs`.

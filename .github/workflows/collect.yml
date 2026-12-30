@@ -70,3 +70,48 @@ jobs:
             -H "Tags: rotating_light" \
             -d "Data update failed" \
             "https://ntfy.sh/${{ secrets.NTFY_BUILD }}"
+
+  # Here rather than in its own workflow: the data commit above cannot start one.
+  deploy:
+    needs: collect
+    # Also after a failed collect, so the site keeps up with what was committed.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Build the site
+        run: |
+          pip install -q python-dotenv
+          python build_site.py
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: .cache/site
+
+      - uses: actions/deploy-pages@v5
+        id: deploy
+
+      - name: Notify ntfy (failure)
+        if: failure()
+        continue-on-error: true
+        run: |
+          curl -fsS --max-time 20 \
+            -H "Title: solar" \
+            -H "Priority: high" \
+            -H "Tags: rotating_light" \
+            -d "Website deploy failed" \
+            "https://ntfy.sh/${{ secrets.NTFY_BUILD }}"

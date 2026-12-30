@@ -1,0 +1,51 @@
+"""Assemble the website from web/ and the collected data.
+
+python build_site.py      # into .cache/site, or SITE_DIR
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import shutil
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+logger = logging.getLogger("build_site")
+
+WEB_DIR = Path(__file__).parent / "web"
+
+
+def build(data_dir: Path, site_dir: Path) -> None:
+    """Copy the pages, join the yearly totals into one file and note the time of
+    the newest reading. Only these are published, not the 5-minute readings."""
+    shutil.copytree(WEB_DIR, site_dir, dirs_exist_ok=True)
+
+    years = sorted(data_dir.glob("daily_energy/*.csv"))
+    if not years:
+        raise FileNotFoundError(f"No daily totals under {data_dir / 'daily_energy'}")
+    lines = years[0].read_text(encoding="utf-8").splitlines()
+    for path in years[1:]:
+        lines += path.read_text(encoding="utf-8").splitlines()[1:]
+    (site_dir / "daily_energy.csv").write_text(
+        "\n".join(lines) + "\n", encoding="utf-8", newline="\n"
+    )
+
+    readings = sorted(data_dir.glob("power/*/*.csv"), key=lambda path: path.name)
+    newest = ""
+    if readings:
+        newest = readings[-1].read_text(encoding="utf-8").splitlines()[-1].split(",")[0]
+    (site_dir / "updated.txt").write_text(newest + "\n", encoding="utf-8")
+
+
+def main() -> None:
+    load_dotenv()
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    site_dir = Path(os.getenv("SITE_DIR", ".cache/site"))
+    build(Path(os.getenv("DATA_DIR", "data")), site_dir)
+    logger.info("Site written to %s", site_dir)
+
+
+if __name__ == "__main__":
+    main()
