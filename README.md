@@ -15,7 +15,8 @@ from AlphaESS as zeros in `daily_energy` and has no power file.
 
 ## Schedule
 
-The `Collect` workflow runs daily at 00:20 Brisbane time and commits to `main`. It
+The `Collect` workflow runs hourly, and on each push to `main` that changes anything
+outside `data/`. It commits to `main`, and
 fetches from the day before the latest power file up to today, overwriting those days,
 so missed runs are caught up by the next one.
 

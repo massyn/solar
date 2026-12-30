@@ -2,7 +2,13 @@ name: Collect
 
 on:
   schedule:
-    - cron: "20 14 * * *" # 00:20 in Brisbane
+    - cron: "20 * * * *" # hourly; GitHub may start late or skip a run
+  # The data commit below cannot start another run: GitHub ignores pushes made
+  # with the workflow's own token, and data/ is ignored here as well.
+  push:
+    branches: [main]
+    paths-ignore:
+      - "data/**"
   workflow_dispatch:
     inputs:
       start:
@@ -19,7 +25,11 @@ jobs:
   collect:
     runs-on: ubuntu-latest
     steps:
+      # The branch as it is now, not as it was when the run was queued, so a
+      # run that waited on another starts with that run's data.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
 
       - uses: actions/setup-python@v7
         with:
