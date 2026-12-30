@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { expectedMore, group, periodStart, toDays } from "../../web/energy.js";
+import { bases, expectedMore, group, periodStart, share, toDays } from "../../web/energy.js";
 
 const header = "the_date,epv,e_input,e_output,e_charge,e_discharge,e_grid_charge";
 
@@ -40,4 +40,15 @@ test("groups days into periods, keeping what is still expected of the newest", (
   assert.deepEqual(months.map((m) => [m.date, m.solar, m.days]), [["2026-12-01", 6, 2], ["2026-11-01", 1, 1]]);
   assert.deepEqual([months[0].from, months[0].to, months[0].more], ["2026-12-01", "2026-12-02", { solar: 3 }]);
   assert.equal(group(days, "weekly").length, 1);
+});
+
+test("shares of the house add to 100, estimate included", () => {
+  const row = { days: 3, solar: 1, battery: 1, grid: 2, house: 4, more: { solar: 4, house: 4 } };
+  const pct = share(row, bases.house);
+  assert.deepEqual([pct.solar, pct.more.solar, pct.grid, pct.house + pct.more.house], [12.5, 50, 25, 100]);
+  assert.equal(pct.days, 3);
+});
+
+test("a period with nothing in it is 0%, not a division by zero", () => {
+  assert.equal(share({ drawn: 0, sent: 0 }, bases.traffic).drawn, 0);
 });

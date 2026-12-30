@@ -28,6 +28,30 @@ export function dailyFlows(row) {
   };
 }
 
+const AMOUNTS = [
+  "solar", "battery", "grid", "house", "sent", "drawn", "gridToBattery", "solarToBattery",
+];
+
+// The row with every amount as a percentage of `base(row)`, counting what is still
+// expected in that base, so a finished bar and an estimated one both reach 100.
+export function share(row, base) {
+  const more = row.more ?? {};
+  const whole = base(row) + (row.more ? base(more) : 0);
+  const scaled = (amounts) => Object.fromEntries(
+    AMOUNTS.filter((key) => key in amounts).map((key) => [key, whole ? (amounts[key] * 100) / whole : 0]),
+  );
+  return { ...row, ...scaled(row), more: row.more && scaled(more) };
+}
+
+// What the house used; grid traffic both ways; and all power coming in.
+export const bases = {
+  house: (row) => row.house ?? 0,
+  traffic: (row) => (row.drawn ?? 0) + (row.sent ?? 0),
+  supply: (row) =>
+    (row.solar ?? 0) + (row.sent ?? 0) + (row.solarToBattery ?? 0) +
+    (row.grid ?? 0) + (row.gridToBattery ?? 0),
+};
+
 // What the rest of the newest day is expected to add, if that day is still today.
 export function expectedMore(day, estimate, today) {
   if (day.date !== today || estimate.date !== today) return null;

@@ -24,6 +24,10 @@ GitHub Pages after each run.
 
 Every graph on both tabs follows one choice of daily, weekly (from Monday), monthly or
 yearly: the drawing shows the newest period and the bars below it show each one.
+
+The kWh / % switch in the top bar turns every graph into shares. Consumption bars are
+shares of what the house used, grid bars of the traffic both ways, and the consumption
+drawing of all power coming in (solar produced plus grid drawn).
 Solar flows to the house, the battery and the grid; the battery then flows to the house.
 What goes into it and what comes out differ, through losses and what is left for later.
 

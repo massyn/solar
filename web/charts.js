@@ -30,10 +30,18 @@ function down(x0, w0, y0, x1, w1, y1) {
     `C${x1 + w1},${mid} ${x0 + w0},${mid} ${x0 + w0},${y0}Z`;
 }
 
+// A percentage is a share of the finished period, so it has no "so far".
+export function amountText(value, unit) {
+  if (unit !== "%") return value.toFixed(1);
+  return value > 0 && value < 0.5 ? "<1%" : `${Math.round(value)}%`;
+}
+
 // `columns` is two or three lists of nodes, left to right. A middle node has flows
 // both in and out, which need not be equal (a battery keeps some for later).
 // `links` are stacked on their nodes in the order given.
-export function sankey({ width, columns, links }) {
+export function sankey({ width, columns, links, unit }) {
+  const percent = unit === "%";
+  const suffix = percent ? "" : " kWh";
   const estimating = links.some((l) => l.more > 0);
   const height = estimating ? 360 : 260;
   const gap = estimating ? 50 : 34; // room for the label even beside a sliver
@@ -51,8 +59,8 @@ export function sankey({ width, columns, links }) {
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", links.map((l) =>
-    `${l.from} to ${l.to} ${l.value.toFixed(1)} kWh` +
-    (l.more ? `, ${full(l).toFixed(1)} expected` : "")).join("; "));
+    `${l.from} to ${l.to} ${amountText(percent ? full(l) : l.value, unit)}${suffix}` +
+    (l.more && !percent ? `, ${full(l).toFixed(1)} expected` : "")).join("; "));
 
   const step = (width - 2 * margin - node) / (columns.length - 1);
   const placed = new Map();
@@ -103,9 +111,9 @@ export function sankey({ width, columns, links }) {
     // A line per side, so a middle node reads "in" then "out".
     const lines = [[n.label, "muted"]];
     sides.forEach((side, i) => {
-      const unit = sides.length > 1 ? [" in", " out"][i] : " kWh";
-      lines.push([`${expected ? "~" : ""}${side.total.toFixed(1)}${unit}`]);
-      if (expected) lines.push([`${side.value.toFixed(1)} so far`, "muted"]);
+      const after = sides.length > 1 ? [" in", " out"][i] : suffix;
+      lines.push([`${expected ? "~" : ""}${amountText(side.total, unit)}${after}`]);
+      if (expected && !percent) lines.push([`${side.value.toFixed(1)} so far`, "muted"]);
     });
     const [x, anchor] = middle ? [n.x + node / 2, "middle"]
       : n.column === 0 ? [n.x - 8, "end"] : [n.x + node + 8, "start"];
@@ -125,11 +133,12 @@ export function sankey({ width, columns, links }) {
 
 // One row per day. `right` series stack rightwards from a shared axis and `left`
 // series leftwards; ribbons join each series to the same one on the next day.
-export function timeline({ width, days, left = [], right, label, tip }) {
+export function timeline({ width, days, left = [], right, label, tip, unit }) {
+  const percent = unit === "%";
   const row = 40;
   const bar = 18;
   const dates = 78;
-  const figure = 46; // room for a year's total
+  const figure = percent ? 0 : 46; // room for a year's total; every % row is 100
   const amount = (day, key) => day[key] + (day.more?.[key] || 0);
   const sum = (day, series) => series.reduce((total, s) => total + amount(day, s.key), 0);
   const figures = (day, series) => `${day.more ? "~" : ""}${sum(day, series).toFixed(1)}`;
@@ -183,7 +192,18 @@ export function timeline({ width, days, left = [], right, label, tip }) {
     }
     const baseline = y + 13;
     add(svg, "text", { x: 0, y: baseline, class: "muted" }, label(day));
-    add(svg, "text", { x: width, y: baseline, "text-anchor": "end" }, figures(day, right));
+    if (percent) {
+      // The figures sit on the segments, where there is room for them.
+      for (const s of right) {
+        const { x, w } = spans[i].get(s.key);
+        if (w >= 34) {
+          add(svg, "text", { x: x + w / 2, y: baseline, "text-anchor": "middle", class: "on-bar" },
+            `${day.more ? "~" : ""}${amountText(amount(day, s.key), unit)}`);
+        }
+      }
+    } else {
+      add(svg, "text", { x: width, y: baseline, "text-anchor": "end" }, figures(day, right));
+    }
     if (left.length) {
       add(svg, "text", { x: start - 4, y: baseline, "text-anchor": "end" }, figures(day, left));
     }

@@ -1,5 +1,5 @@
-import { expectedMore, group, toDays } from "./energy.js";
-import { sankey, timeline } from "./charts.js";
+import { bases, expectedMore, group, share, toDays } from "./energy.js";
+import { amountText, sankey, timeline } from "./charts.js";
 
 const kwh = (value) => `${value.toFixed(1)} kWh`;
 const dateText = (date, options) =>
@@ -44,8 +44,13 @@ function element(tag, className, text) {
   return node;
 }
 
-// "8.6 kWh", or for the day in progress "8.6 kWh so far, ~21.8 expected".
-function soFar(day, key) {
+// "8.6 kWh", or for the day in progress "8.6 kWh so far, ~21.8 expected". A
+// percentage is of the finished day, so it is only the one figure.
+function soFar(day, key, unit) {
+  if (unit === "%") {
+    const whole = day[key] + (day.more?.[key] ?? 0);
+    return `${day.more ? "~" : ""}${amountText(whole, unit)}`;
+  }
   if (!day.more) return kwh(day[key]);
   return `${kwh(day[key])} so far, ~${(day[key] + day.more[key]).toFixed(1)} expected`;
 }
@@ -73,28 +78,34 @@ function legend(items, estimating) {
   return line;
 }
 
-function table(columns, rows, grain) {
+function table(columns, rows, grain, unit) {
   const details = element("details", "px-1 mt-2");
-  details.append(element("summary", "x-small", "Show as a table (kWh)"));
+  details.append(element("summary", "x-small", `Show as a table (${unit})`));
   const grid = element("table", "table table-sm x-small mt-2");
   const head = grid.createTHead().insertRow();
   for (const [label] of [["Date"], ...columns]) head.append(element("th", "", label));
   const body = grid.createTBody();
   for (const data of rows) {
     const row = body.insertRow();
-    row.insertCell().textContent = data.more ? `${grain.label(data)} (so far)` : grain.label(data);
-    for (const [, key] of columns) row.insertCell().textContent = data[key].toFixed(1);
+    const percent = unit === "%";
+    const state = percent ? "expected" : "so far";
+    row.insertCell().textContent = data.more ? `${grain.label(data)} (${state})` : grain.label(data);
+    for (const [, key] of columns) {
+      const value = percent ? data[key] + (data.more?.[key] ?? 0) : data[key];
+      row.insertCell().textContent = amountText(value, unit);
+    }
   }
   details.append(grid);
   return details;
 }
 
 // Where the power went: solar and grid in, the battery between, house and export out.
-function flows(day, width) {
+function flows(day, width, unit) {
   const more = day.more ?? {};
   const link = (from, to, key, colour) => ({ from, to, value: day[key], more: more[key], colour });
   return sankey({
     width,
+    unit,
     columns: [
       [
         { key: "solar", label: "Solar", colour: "solar" },
@@ -123,45 +134,65 @@ function tipTitle(row, grain) {
   return `${grain.label(row)} (${row.days} ${row.days === 1 ? "day" : "days"} of data)`;
 }
 
-function consumption(rows, grain, width) {
+function consumption(rows, grain, width, unit) {
   const sources = [
     { key: "solar", label: "Solar", colour: "solar" },
     { key: "battery", label: "Battery", colour: "battery" },
     { key: "grid", label: "Grid", colour: "grid-power" },
   ];
-  const newest = rows[0];
+  const percent = unit === "%";
+  // The bars are shares of what the house used; the drawing above them of all power in.
+  const bars = percent ? rows.map((row) => share(row, bases.house)) : rows;
+  const newest = percent ? share(rows[0], bases.supply) : rows[0];
+  const used = percent
+    ? `the house ran on ${sources.map((s) => `${soFar(bars[0], s.key, unit)} ${s.label.toLowerCase()}`).join(", ")}`
+    : `the house used ${soFar(rows[0], "house", unit)}`;
 
-  const [top, topBody] = card(`${heading(newest, grain)}: the house used ${soFar(newest, "house")}`);
-  topBody.append(flows(newest, width));
+  const [top, topBody] = card(`${heading(rows[0], grain)}: ${used}`);
+  topBody.append(flows(newest, width, unit));
+  if (percent) {
+    topBody.append(element("p", "x-small px-1 mb-0", "Shares of all power coming in: solar produced plus grid drawn."));
+  }
 
   const [history, historyBody] = card(`Where the house got its power, ${grain.step}`);
   historyBody.append(
     legend(sources.map((s) => [s.colour, s.label]), newest.more),
     timeline({
       width,
-      days: rows,
+      days: bars,
+      unit,
       right: sources,
       label: grain.label,
       tip: (row) => [
         tipTitle(row, grain),
-        ...sources.map((s) => `${s.label}: ${soFar(row, s.key)}`),
-        `House: ${soFar(row, "house")}`,
+        ...sources.map((s) => `${s.label}: ${soFar(row, s.key, unit)}`),
+        ...(percent ? [] : [`House: ${soFar(row, "house", unit)}`]),
       ].join("\n"),
     }),
-    table([["Solar", "solar"], ["Battery", "battery"], ["Grid", "grid"], ["House", "house"]], rows, grain),
+    table([["Solar", "solar"], ["Battery", "battery"], ["Grid", "grid"], ["House", "house"]], bars, grain, unit),
   );
   return [top, history];
 }
 
-function gridReport(rows, grain, width) {
-  const newest = rows[0];
+function gridReport(rows, grain, width, unit) {
+  const percent = unit === "%";
+  const series = [
+    { key: "drawn", colour: "grid-power" },
+    { key: "sent", colour: "solar" },
+  ];
+  // As shares, drawn and sent make up one full-width bar.
+  const bars = percent ? rows.map((row) => share(row, bases.traffic)) : rows;
+  const newest = bars[0];
   const more = newest.more ?? {};
+  const suffix = percent ? "" : " kWh";
+  const whole = (key) => `${amountText(newest[key] + (more[key] ?? 0), unit)}${suffix}`;
   // Short, as the figures so far are on the drawing below.
   const [top, topBody] = card(newest.more
-    ? `${heading(newest, grain)}: expect ~${(newest.sent + more.sent).toFixed(1)} kWh sent, ~${(newest.drawn + more.drawn).toFixed(1)} kWh drawn`
-    : `${heading(newest, grain)}: sent ${kwh(newest.sent)}, drew ${kwh(newest.drawn)}`);
+    ? `${heading(newest, grain)}: expect ~${whole("sent")} sent, ~${whole("drawn")} drawn`
+    : `${heading(newest, grain)}: sent ${whole("sent")}, drew ${whole("drawn")}`);
   topBody.append(sankey({
     width,
+    unit,
     columns: [[
       { key: "solar", label: "Solar", colour: "solar" },
       { key: "drawn", label: "From grid", colour: "grid-power" },
@@ -182,13 +213,14 @@ function gridReport(rows, grain, width) {
     legend([["grid-power", "Drawn from the grid (left)"], ["solar", "Sent to the grid (right)"]], newest.more),
     timeline({
       width,
-      days: rows,
-      left: [{ key: "drawn", colour: "grid-power" }],
-      right: [{ key: "sent", colour: "solar" }],
+      days: bars,
+      unit,
+      left: percent ? [] : [series[0]],
+      right: percent ? series : [series[1]],
       label: grain.label,
-      tip: (row) => `${tipTitle(row, grain)}\nDrawn: ${soFar(row, "drawn")}\nSent: ${soFar(row, "sent")}`,
+      tip: (row) => `${tipTitle(row, grain)}\nDrawn: ${soFar(row, "drawn", unit)}\nSent: ${soFar(row, "sent", unit)}`,
     }),
-    table([["Drawn", "drawn"], ["Sent", "sent"]], rows, grain),
+    table([["Drawn", "drawn"], ["Sent", "sent"]], bars, grain, unit),
   );
   return [top, history];
 }
@@ -217,6 +249,8 @@ async function main() {
         `Readings to ${shortDate(stamp.slice(0, 10))}, ${stamp.slice(11, 16)}`;
     }
     let grain = GRAINS.daily;
+    let unit = "kWh";
+    const units = document.getElementById("unit");
     let drawnWidth = 0;
     const picker = document.getElementById("grain");
     const draw = () => {
@@ -224,11 +258,15 @@ async function main() {
       drawnWidth = Math.round(document.querySelector(".tab-content").clientWidth - 16);
       const key = Object.keys(GRAINS).find((name) => GRAINS[name] === grain);
       const rows = group(days, key);
-      document.getElementById("consumption").replaceChildren(...consumption(rows, grain, drawnWidth));
-      document.getElementById("grid").replaceChildren(...gridReport(rows, grain, drawnWidth));
+      document.getElementById("consumption").replaceChildren(...consumption(rows, grain, drawnWidth, unit));
+      document.getElementById("grid").replaceChildren(...gridReport(rows, grain, drawnWidth, unit));
       for (const button of picker.children) {
         button.setAttribute("aria-pressed", String(button.textContent === grain.name));
         button.classList.toggle("active", button.textContent === grain.name);
+      }
+      for (const button of units.children) {
+        button.setAttribute("aria-pressed", String(button.textContent === unit));
+        button.classList.toggle("active", button.textContent === unit);
       }
     };
     for (const choice of Object.values(GRAINS)) {
@@ -240,8 +278,18 @@ async function main() {
       });
       picker.append(button);
     }
+    for (const choice of ["kWh", "%"]) {
+      const button = element("button", "btn btn-outline-light unit", choice);
+      button.type = "button";
+      button.addEventListener("click", () => {
+        unit = choice;
+        draw();
+      });
+      units.append(button);
+    }
     status.hidden = true;
     picker.hidden = false;
+    units.hidden = false;
     draw();
     window.addEventListener("resize", () => {
       const width = Math.round(document.querySelector(".tab-content").clientWidth - 16);
