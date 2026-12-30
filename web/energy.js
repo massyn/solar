@@ -24,14 +24,29 @@ export function dailyFlows(row) {
     sent: solarToGrid,
     drawn: n("e_input"),
     gridToBattery,
+    solarToBattery,
   };
 }
 
 // What the rest of the newest day is expected to add, if that day is still today.
 export function expectedMore(day, estimate, today) {
   if (day.date !== today || estimate.date !== today) return null;
-  const { solar, battery, grid, sent } = estimate.remaining;
-  return { solar, battery, grid, sent, house: solar + battery + grid, drawn: grid };
+  const { solar, battery, grid, sent, charge } = estimate.remaining;
+  const house = solar + battery + grid;
+  return { solar, battery, grid, sent, house, drawn: grid, solarToBattery: charge };
+}
+
+// Sums the days (newest first) within `length` calendar days of the newest one.
+export function totals(days, length = Infinity) {
+  const newest = Date.parse(days[0].date);
+  const chosen = days.filter((day) => newest - Date.parse(day.date) < length * 86_400_000);
+  const sum = { from: chosen.at(-1).date, to: chosen[0].date };
+  for (const key of Object.keys(days[0])) {
+    if (typeof days[0][key] === "number") {
+      sum[key] = chosen.reduce((total, day) => total + day[key], 0);
+    }
+  }
+  return sum;
 }
 
 // Newest first. A day AlphaESS has no history for comes back as all zeros.

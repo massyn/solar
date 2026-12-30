@@ -1,4 +1,4 @@
-import { expectedMore, toDays } from "./energy.js";
+import { expectedMore, toDays, totals } from "./energy.js";
 import { sankey, timeline } from "./charts.js";
 
 const kwh = (value) => `${value.toFixed(1)} kWh`;
@@ -65,27 +65,87 @@ function table(columns, days) {
   return details;
 }
 
+const PERIODS = [
+  { label: "Today" },
+  { label: "Last week", length: 7 },
+  { label: "Last month", length: 30 },
+  { label: "All time", length: Infinity },
+];
+// Kept outside the drawing, which is redone when the window changes width.
+let period = PERIODS[0];
+
+// Where the power went: solar and grid in, the battery between, house and export out.
+function flows(day, width) {
+  const more = day.more ?? {};
+  const link = (from, to, key, colour) => ({ from, to, value: day[key], more: more[key], colour });
+  return sankey({
+    width,
+    columns: [
+      [
+        { key: "solar", label: "Solar", colour: "solar" },
+        { key: "grid", label: "Grid", colour: "grid-power" },
+      ],
+      [{ key: "battery", label: "Battery", colour: "battery" }],
+      [
+        { key: "sent", label: "To grid", colour: "solar" },
+        { key: "house", label: "House", colour: "house" },
+      ],
+    ],
+    links: [
+      link("solar", "sent", "sent", "solar"),
+      link("solar", "battery", "solarToBattery", "solar"),
+      link("solar", "house", "solar", "solar"),
+      link("battery", "house", "battery", "battery"),
+      link("grid", "battery", "gridToBattery", "grid-power"),
+      link("grid", "house", "grid", "grid-power"),
+    ],
+  });
+}
+
+function overview(days, width) {
+  const [outer, body] = card("");
+  const title = body.querySelector("h2");
+  const buttons = element("div", "btn-group w-100 mb-2");
+  buttons.setAttribute("role", "group");
+  buttons.setAttribute("aria-label", "Period");
+  const drawing = element("div");
+  const show = () => {
+    const day = period.length ? totals(days, period.length) : days[0];
+    const name = period.length
+      ? `${period.label}, ${shortDate(day.from)} to ${shortDate(day.to)}`
+      : heading(day);
+    title.textContent = `${name}: the house used ${soFar(day, "house")}`;
+    drawing.replaceChildren(flows(day, width));
+    for (const button of buttons.children) {
+      button.setAttribute("aria-pressed", String(button.textContent === period.label));
+      button.classList.toggle("active", button.textContent === period.label);
+    }
+  };
+  for (const choice of PERIODS) {
+    const button = element("button", "btn btn-outline-secondary period", choice.label);
+    button.type = "button";
+    button.addEventListener("click", () => {
+      period = choice;
+      show();
+    });
+    buttons.append(button);
+  }
+  body.prepend(buttons);
+  body.append(drawing);
+  show();
+  return outer;
+}
+
 function consumption(days, width) {
-  const today = days[0];
   const sources = [
     { key: "solar", label: "Solar", colour: "solar" },
     { key: "battery", label: "Battery", colour: "battery" },
     { key: "grid", label: "Grid", colour: "grid-power" },
   ];
-  const [top, topBody] = card(`${heading(today)}: the house used ${soFar(today, "house")}`);
-  const more = today.more ?? {};
-  topBody.append(sankey({
-    width,
-    left: sources.map((s) => ({ ...s, value: today[s.key], more: more[s.key] })),
-    right: [{ key: "house", label: "House", colour: "house", value: today.house, more: more.house }],
-    links: sources.map((s) => ({
-      from: s.key, to: "house", value: today[s.key], more: more[s.key], colour: s.colour,
-    })),
-  }));
 
   const [history, historyBody] = card("Where the house got its power, day by day");
   historyBody.append(
-    legend(sources.map((s) => [s.colour, s.label]), today.more),
+    legend(sources.map((s) => [s.colour, s.label]), days[0].more),
     timeline({
       width,
       days,
@@ -99,7 +159,7 @@ function consumption(days, width) {
     }),
     table([["Solar", "solar"], ["Battery", "battery"], ["Grid", "grid"], ["House", "house"]], days),
   );
-  return [top, history];
+  return [overview(days, width), history];
 }
 
 function gridReport(days, width) {
@@ -111,15 +171,14 @@ function gridReport(days, width) {
     : `${heading(today)}: sent ${kwh(today.sent)}, drew ${kwh(today.drawn)}`);
   topBody.append(sankey({
     width,
-    left: [
-      { key: "solar", label: "Solar", colour: "solar", value: today.sent, more: more.sent },
-      { key: "drawn", label: "From grid", colour: "grid-power", value: today.drawn, more: more.drawn },
-    ],
-    right: [
-      { key: "sent", label: "To grid", colour: "solar", value: today.sent, more: more.sent },
-      { key: "house", label: "House", colour: "house", value: today.grid, more: more.grid },
-      { key: "battery", label: "Battery", colour: "battery", value: today.gridToBattery },
-    ],
+    columns: [[
+      { key: "solar", label: "Solar", colour: "solar" },
+      { key: "drawn", label: "From grid", colour: "grid-power" },
+    ], [
+      { key: "sent", label: "To grid", colour: "solar" },
+      { key: "house", label: "House", colour: "house" },
+      { key: "battery", label: "Battery", colour: "battery" },
+    ]],
     links: [
       { from: "solar", to: "sent", value: today.sent, more: more.sent, colour: "solar" },
       { from: "drawn", to: "house", value: today.grid, more: more.grid, colour: "grid-power" },

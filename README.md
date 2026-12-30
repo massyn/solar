@@ -22,6 +22,10 @@ GitHub Pages after each run.
 - Solar to the house = generated, less exported and less solar put into the battery.
 - Battery = discharged. Grid = imported, less what went into the battery.
 
+The consumption drawing can cover today, the last 7 days, the last 30 days or all time.
+Solar flows to the house, the battery and the grid; the battery then flows to the house.
+What goes into it and what comes out differ, through losses and what is left for later.
+
 While a day is in progress, the striped part is an estimate of what is left of it: the
 average of the same hours over the last 7 complete days of 5-minute readings.
 
