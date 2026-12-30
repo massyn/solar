@@ -242,7 +242,7 @@ async function main() {
       status.textContent = "No data yet.";
       return;
     }
-    days[0].more = expectedMore(days[0], JSON.parse(estimate), todayInBrisbane());
+    const expected = expectedMore(days[0], JSON.parse(estimate), todayInBrisbane());
     const stamp = updated.trim();
     if (stamp) {
       document.getElementById("updated").textContent =
@@ -250,6 +250,8 @@ async function main() {
     }
     let grain = GRAINS.daily;
     let unit = "kWh";
+    let estimating = false;
+    const toggle = document.getElementById("estimate");
     const units = document.getElementById("unit");
     let drawnWidth = 0;
     const picker = document.getElementById("grain");
@@ -257,6 +259,7 @@ async function main() {
       // Card padding is taken off the column the charts sit in.
       drawnWidth = Math.round(document.querySelector(".tab-content").clientWidth - 16);
       const key = Object.keys(GRAINS).find((name) => GRAINS[name] === grain);
+      days[0].more = estimating ? expected : null;
       const rows = group(days, key);
       document.getElementById("consumption").replaceChildren(...consumption(rows, grain, drawnWidth, unit));
       document.getElementById("grid").replaceChildren(...gridReport(rows, grain, drawnWidth, unit));
@@ -264,6 +267,9 @@ async function main() {
         button.setAttribute("aria-pressed", String(button.textContent === grain.name));
         button.classList.toggle("active", button.textContent === grain.name);
       }
+      toggle.setAttribute("aria-pressed", String(estimating));
+      toggle.classList.toggle("active", estimating);
+      toggle.textContent = `Estimate ${estimating ? "on" : "off"}`;
       for (const button of units.children) {
         button.setAttribute("aria-pressed", String(button.textContent === unit));
         button.classList.toggle("active", button.textContent === unit);
@@ -287,7 +293,14 @@ async function main() {
       });
       units.append(button);
     }
+    // There is nothing to estimate unless the newest day is still today.
+    toggle.disabled = !expected;
+    toggle.addEventListener("click", () => {
+      estimating = !estimating;
+      draw();
+    });
     status.hidden = true;
+    toggle.hidden = false;
     picker.hidden = false;
     units.hidden = false;
     draw();

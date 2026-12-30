@@ -31,7 +31,7 @@ drawing of all power coming in (solar produced plus grid drawn).
 Solar flows to the house, the battery and the grid; the battery then flows to the house.
 What goes into it and what comes out differ, through losses and what is left for later.
 
-While a day is in progress, the striped part is an estimate of what is left of it: the
+Today's estimate is off until switched on in the top bar. While a day is in progress, the striped part is an estimate of what is left of it: the
 average of the same hours over the last 7 complete days of 5-minute readings.
 
 To preview it: `python build_site.py`, then `python -m http.server -d .cache/site`.
