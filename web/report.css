@@ -20,7 +20,7 @@ svg text.total { font-size: 28px; font-weight: 600; }
 .ribbon { opacity: 0.35; }
 .ribbon.expected { opacity: 0.55; }
 .faint { opacity: 0.25; }
-.period { min-height: 44px; font-size: 0.8rem; }
+.grain { min-height: 44px; font-size: 0.85rem; }
 .backing { fill: var(--surface-colour); opacity: 0.88; }
 svg.patterns { position: absolute; width: 0; height: 0; }
 .hit { fill: transparent; }

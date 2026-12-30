@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { expectedMore, toDays, totals } from "../../web/energy.js";
+import { expectedMore, group, periodStart, toDays } from "../../web/energy.js";
 
 const header = "the_date,epv,e_input,e_output,e_charge,e_discharge,e_grid_charge";
 
@@ -26,9 +26,18 @@ test("an estimate applies only to today's own figures", () => {
   assert.equal(expectedMore({ date: "2026-01-01" }, estimate, "2026-01-02"), null);
 });
 
-test("totals cover calendar days, so a missing day is not made up from older ones", () => {
-  const days = toDays(`${header}\n2026-01-01,1,0,0,0,0,0\n2026-01-03,2,0,0,0,0,0\n2026-01-09,4,0,0,0,0,0`);
-  const week = totals(days, 7);
-  assert.deepEqual([week.solar, week.from, week.to], [6, "2026-01-03", "2026-01-09"]);
-  assert.equal(totals(days).solar, 7);
+test("weeks start on Monday, months and years on the first", () => {
+  assert.equal(periodStart("2026-12-28", "weekly"), "2026-12-28"); // a Monday
+  assert.equal(periodStart("2027-01-03", "weekly"), "2026-12-28"); // that Sunday
+  assert.equal(periodStart("2026-12-30", "monthly"), "2026-12-01");
+  assert.equal(periodStart("2026-12-30", "yearly"), "2026-01-01");
+});
+
+test("groups days into periods, keeping what is still expected of the newest", () => {
+  const days = toDays(`${header}\n2026-11-30,1,0,0,0,0,0\n2026-12-01,2,0,0,0,0,0\n2026-12-02,4,0,0,0,0,0`);
+  days[0].more = { solar: 3 };
+  const months = group(days, "monthly");
+  assert.deepEqual(months.map((m) => [m.date, m.solar, m.days]), [["2026-12-01", 6, 2], ["2026-11-01", 1, 1]]);
+  assert.deepEqual([months[0].from, months[0].to, months[0].more], ["2026-12-01", "2026-12-02", { solar: 3 }]);
+  assert.equal(group(days, "weekly").length, 1);
 });

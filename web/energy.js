@@ -36,17 +36,35 @@ export function expectedMore(day, estimate, today) {
   return { solar, battery, grid, sent, house, drawn: grid, solarToBattery: charge };
 }
 
-// Sums the days (newest first) within `length` calendar days of the newest one.
-export function totals(days, length = Infinity) {
-  const newest = Date.parse(days[0].date);
-  const chosen = days.filter((day) => newest - Date.parse(day.date) < length * 86_400_000);
-  const sum = { from: chosen.at(-1).date, to: chosen[0].date };
-  for (const key of Object.keys(days[0])) {
-    if (typeof days[0][key] === "number") {
-      sum[key] = chosen.reduce((total, day) => total + day[key], 0);
+// The first day of the calendar period a date falls in. Weeks start on Monday.
+export function periodStart(date, grain) {
+  if (grain === "monthly") return `${date.slice(0, 7)}-01`;
+  if (grain === "yearly") return `${date.slice(0, 4)}-01-01`;
+  if (grain !== "weekly") return date;
+  const day = new Date(`${date}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+  return day.toISOString().slice(0, 10);
+}
+
+// Sums days (newest first) into one row per period, also newest first. A row runs
+// `from` its first day with data `to` its last, and carries what is still expected
+// of any day in it.
+export function group(days, grain) {
+  const rows = new Map();
+  for (const day of days) {
+    const start = periodStart(day.date, grain);
+    const row = rows.get(start);
+    if (!row) {
+      rows.set(start, { ...day, date: start, from: day.date, to: day.date, days: 1 });
+      continue;
     }
+    for (const [key, value] of Object.entries(day)) {
+      if (typeof value === "number") row[key] += value;
+    }
+    row.from = day.date;
+    row.days += 1;
   }
-  return sum;
+  return [...rows.values()];
 }
 
 // Newest first. A day AlphaESS has no history for comes back as all zeros.

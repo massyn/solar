@@ -129,7 +129,7 @@ export function timeline({ width, days, left = [], right, label, tip }) {
   const row = 40;
   const bar = 18;
   const dates = 78;
-  const figure = 38;
+  const figure = 46; // room for a year's total
   const amount = (day, key) => day[key] + (day.more?.[key] || 0);
   const sum = (day, series) => series.reduce((total, s) => total + amount(day, s.key), 0);
   const figures = (day, series) => `${day.more ? "~" : ""}${sum(day, series).toFixed(1)}`;
@@ -143,7 +143,7 @@ export function timeline({ width, days, left = [], right, label, tip }) {
   const height = days.length * row;
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "Daily totals, newest first. The table below has the figures.");
+  svg.setAttribute("aria-label", "Totals by period, newest first. The table below has the figures.");
 
   const spans = days.map((day) => {
     const found = new Map();

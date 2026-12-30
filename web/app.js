@@ -1,16 +1,40 @@
-import { expectedMore, toDays, totals } from "./energy.js";
+import { expectedMore, group, toDays } from "./energy.js";
 import { sankey, timeline } from "./charts.js";
 
 const kwh = (value) => `${value.toFixed(1)} kWh`;
 const dateText = (date, options) =>
   new Date(`${date}T00:00:00`).toLocaleDateString("en-AU", options);
 const shortDate = (date) => dateText(date, { weekday: "short", day: "numeric", month: "short" });
+const dayMonth = (date) => dateText(date, { day: "numeric", month: "short" });
 const todayInBrisbane = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Brisbane" }).format(new Date());
 
-function heading(day) {
-  const title = day.date === todayInBrisbane() ? "Today so far" : "Latest day";
-  return `${title}, ${shortDate(day.date)}`;
+// How each grain names a row, its current period and an older newest one.
+const GRAINS = {
+  daily: {
+    name: "Daily", step: "day by day", current: "Today so far", latest: "Latest day",
+    label: (row) => shortDate(row.date),
+  },
+  weekly: {
+    name: "Weekly", step: "week by week", current: "This week so far", latest: "Latest week",
+    label: (row) => `w/c ${dayMonth(row.date)}`,
+  },
+  monthly: {
+    name: "Monthly", step: "month by month", current: "This month so far", latest: "Latest month",
+    label: (row) => dateText(row.date, { month: "short", year: "numeric" }),
+  },
+  yearly: {
+    name: "Yearly", step: "year by year", current: "This year so far", latest: "Latest year",
+    label: (row) => row.date.slice(0, 4),
+  },
+};
+
+// The newest period, with the days it covers.
+function heading(row, grain) {
+  const title = row.to === todayInBrisbane() ? grain.current : grain.latest;
+  if (grain === GRAINS.daily) return `${title}, ${shortDate(row.date)}`;
+  const range = row.from === row.to ? dayMonth(row.to) : `${dayMonth(row.from)} to ${dayMonth(row.to)}`;
+  return `${title}, ${range}`;
 }
 
 function element(tag, className, text) {
@@ -49,30 +73,21 @@ function legend(items, estimating) {
   return line;
 }
 
-function table(columns, days) {
+function table(columns, rows, grain) {
   const details = element("details", "px-1 mt-2");
   details.append(element("summary", "x-small", "Show as a table (kWh)"));
   const grid = element("table", "table table-sm x-small mt-2");
   const head = grid.createTHead().insertRow();
   for (const [label] of [["Date"], ...columns]) head.append(element("th", "", label));
   const body = grid.createTBody();
-  for (const day of days) {
+  for (const data of rows) {
     const row = body.insertRow();
-    row.insertCell().textContent = day.more ? `${day.date} (so far)` : day.date;
-    for (const [, key] of columns) row.insertCell().textContent = day[key].toFixed(1);
+    row.insertCell().textContent = data.more ? `${grain.label(data)} (so far)` : grain.label(data);
+    for (const [, key] of columns) row.insertCell().textContent = data[key].toFixed(1);
   }
   details.append(grid);
   return details;
 }
-
-const PERIODS = [
-  { label: "Today" },
-  { label: "Last week", length: 7 },
-  { label: "Last month", length: 30 },
-  { label: "All time", length: Infinity },
-];
-// Kept outside the drawing, which is redone when the window changes width.
-let period = PERIODS[0];
 
 // Where the power went: solar and grid in, the battery between, house and export out.
 function flows(day, width) {
@@ -102,73 +117,49 @@ function flows(day, width) {
   });
 }
 
-function overview(days, width) {
-  const [outer, body] = card("");
-  const title = body.querySelector("h2");
-  const buttons = element("div", "btn-group w-100 mb-2");
-  buttons.setAttribute("role", "group");
-  buttons.setAttribute("aria-label", "Period");
-  const drawing = element("div");
-  const show = () => {
-    const day = period.length ? totals(days, period.length) : days[0];
-    const name = period.length
-      ? `${period.label}, ${shortDate(day.from)} to ${shortDate(day.to)}`
-      : heading(day);
-    title.textContent = `${name}: the house used ${soFar(day, "house")}`;
-    drawing.replaceChildren(flows(day, width));
-    for (const button of buttons.children) {
-      button.setAttribute("aria-pressed", String(button.textContent === period.label));
-      button.classList.toggle("active", button.textContent === period.label);
-    }
-  };
-  for (const choice of PERIODS) {
-    const button = element("button", "btn btn-outline-secondary period", choice.label);
-    button.type = "button";
-    button.addEventListener("click", () => {
-      period = choice;
-      show();
-    });
-    buttons.append(button);
-  }
-  body.prepend(buttons);
-  body.append(drawing);
-  show();
-  return outer;
+// A hover or tap on a row: its dates, then the figures.
+function tipTitle(row, grain) {
+  if (grain === GRAINS.daily) return grain.label(row);
+  return `${grain.label(row)} (${row.days} ${row.days === 1 ? "day" : "days"} of data)`;
 }
 
-function consumption(days, width) {
+function consumption(rows, grain, width) {
   const sources = [
     { key: "solar", label: "Solar", colour: "solar" },
     { key: "battery", label: "Battery", colour: "battery" },
     { key: "grid", label: "Grid", colour: "grid-power" },
   ];
+  const newest = rows[0];
 
-  const [history, historyBody] = card("Where the house got its power, day by day");
+  const [top, topBody] = card(`${heading(newest, grain)}: the house used ${soFar(newest, "house")}`);
+  topBody.append(flows(newest, width));
+
+  const [history, historyBody] = card(`Where the house got its power, ${grain.step}`);
   historyBody.append(
-    legend(sources.map((s) => [s.colour, s.label]), days[0].more),
+    legend(sources.map((s) => [s.colour, s.label]), newest.more),
     timeline({
       width,
-      days,
+      days: rows,
       right: sources,
-      label: (day) => shortDate(day.date),
-      tip: (day) => [
-        shortDate(day.date),
-        ...sources.map((s) => `${s.label}: ${soFar(day, s.key)}`),
-        `House: ${soFar(day, "house")}`,
+      label: grain.label,
+      tip: (row) => [
+        tipTitle(row, grain),
+        ...sources.map((s) => `${s.label}: ${soFar(row, s.key)}`),
+        `House: ${soFar(row, "house")}`,
       ].join("\n"),
     }),
-    table([["Solar", "solar"], ["Battery", "battery"], ["Grid", "grid"], ["House", "house"]], days),
+    table([["Solar", "solar"], ["Battery", "battery"], ["Grid", "grid"], ["House", "house"]], rows, grain),
   );
-  return [overview(days, width), history];
+  return [top, history];
 }
 
-function gridReport(days, width) {
-  const today = days[0];
-  const more = today.more ?? {};
+function gridReport(rows, grain, width) {
+  const newest = rows[0];
+  const more = newest.more ?? {};
   // Short, as the figures so far are on the drawing below.
-  const [top, topBody] = card(today.more
-    ? `${heading(today)}: expect ~${(today.sent + more.sent).toFixed(1)} kWh sent, ~${(today.drawn + more.drawn).toFixed(1)} kWh drawn`
-    : `${heading(today)}: sent ${kwh(today.sent)}, drew ${kwh(today.drawn)}`);
+  const [top, topBody] = card(newest.more
+    ? `${heading(newest, grain)}: expect ~${(newest.sent + more.sent).toFixed(1)} kWh sent, ~${(newest.drawn + more.drawn).toFixed(1)} kWh drawn`
+    : `${heading(newest, grain)}: sent ${kwh(newest.sent)}, drew ${kwh(newest.drawn)}`);
   topBody.append(sankey({
     width,
     columns: [[
@@ -180,24 +171,24 @@ function gridReport(days, width) {
       { key: "battery", label: "Battery", colour: "battery" },
     ]],
     links: [
-      { from: "solar", to: "sent", value: today.sent, more: more.sent, colour: "solar" },
-      { from: "drawn", to: "house", value: today.grid, more: more.grid, colour: "grid-power" },
-      { from: "drawn", to: "battery", value: today.gridToBattery, colour: "grid-power" },
+      { from: "solar", to: "sent", value: newest.sent, more: more.sent, colour: "solar" },
+      { from: "drawn", to: "house", value: newest.grid, more: more.grid, colour: "grid-power" },
+      { from: "drawn", to: "battery", value: newest.gridToBattery, colour: "grid-power" },
     ],
   }));
 
-  const [history, historyBody] = card("Out of and into the grid, day by day");
+  const [history, historyBody] = card(`Out of and into the grid, ${grain.step}`);
   historyBody.append(
-    legend([["grid-power", "Drawn from the grid (left)"], ["solar", "Sent to the grid (right)"]], today.more),
+    legend([["grid-power", "Drawn from the grid (left)"], ["solar", "Sent to the grid (right)"]], newest.more),
     timeline({
       width,
-      days,
+      days: rows,
       left: [{ key: "drawn", colour: "grid-power" }],
       right: [{ key: "sent", colour: "solar" }],
-      label: (day) => shortDate(day.date),
-      tip: (day) => `${shortDate(day.date)}\nDrawn: ${soFar(day, "drawn")}\nSent: ${soFar(day, "sent")}`,
+      label: grain.label,
+      tip: (row) => `${tipTitle(row, grain)}\nDrawn: ${soFar(row, "drawn")}\nSent: ${soFar(row, "sent")}`,
     }),
-    table([["Drawn", "drawn"], ["Sent", "sent"]], days),
+    table([["Drawn", "drawn"], ["Sent", "sent"]], rows, grain),
   );
   return [top, history];
 }
@@ -225,18 +216,37 @@ async function main() {
       document.getElementById("updated").textContent =
         `Readings to ${shortDate(stamp.slice(0, 10))}, ${stamp.slice(11, 16)}`;
     }
+    let grain = GRAINS.daily;
     let drawnWidth = 0;
+    const picker = document.getElementById("grain");
     const draw = () => {
       // Card padding is taken off the column the charts sit in.
-      const width = Math.round(document.querySelector(".tab-content").clientWidth - 16);
-      if (width === drawnWidth) return;
-      drawnWidth = width;
-      document.getElementById("consumption").replaceChildren(...consumption(days, width));
-      document.getElementById("grid").replaceChildren(...gridReport(days, width));
+      drawnWidth = Math.round(document.querySelector(".tab-content").clientWidth - 16);
+      const key = Object.keys(GRAINS).find((name) => GRAINS[name] === grain);
+      const rows = group(days, key);
+      document.getElementById("consumption").replaceChildren(...consumption(rows, grain, drawnWidth));
+      document.getElementById("grid").replaceChildren(...gridReport(rows, grain, drawnWidth));
+      for (const button of picker.children) {
+        button.setAttribute("aria-pressed", String(button.textContent === grain.name));
+        button.classList.toggle("active", button.textContent === grain.name);
+      }
     };
+    for (const choice of Object.values(GRAINS)) {
+      const button = element("button", "btn btn-outline-secondary grain", choice.name);
+      button.type = "button";
+      button.addEventListener("click", () => {
+        grain = choice;
+        draw();
+      });
+      picker.append(button);
+    }
     status.hidden = true;
+    picker.hidden = false;
     draw();
-    window.addEventListener("resize", draw);
+    window.addEventListener("resize", () => {
+      const width = Math.round(document.querySelector(".tab-content").clientWidth - 16);
+      if (width !== drawnWidth) draw();
+    });
   } catch (error) {
     console.error(error);
     status.textContent = "Could not load the data. Reload the page to try again.";
