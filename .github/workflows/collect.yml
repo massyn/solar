@@ -1,0 +1,62 @@
+name: Collect
+
+on:
+  schedule:
+    - cron: "20 14 * * *" # 00:20 in Brisbane
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "Backfill from this day (YYYY-MM-DD). Blank catches up."
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -q -r requirements.txt
+
+      - name: Collect
+        env:
+          ALPHAESS_APP_ID: ${{ secrets.ALPHAESS_APP_ID }}
+          ALPHAESS_APP_SECRET: ${{ secrets.ALPHAESS_APP_SECRET }}
+          ALPHAESS_TIMEZONE: Australia/Brisbane
+          START: ${{ inputs.start }}
+        run: python collect.py ${START:+--start "$START"}
+
+      # Runs after a failure too, so the days already fetched are kept.
+      - name: Commit data
+        if: ${{ !cancelled() }}
+        run: |
+          [ -d data ] || exit 0
+          git add data
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Update solar data"
+          git pull -q --rebase
+          git push -q
+
+      - name: Notify ntfy (failure)
+        if: failure()
+        continue-on-error: true
+        run: |
+          curl -fsS --max-time 20 \
+            -H "Title: solar" \
+            -H "Priority: high" \
+            -H "Tags: rotating_light" \
+            -d "Data update failed" \
+            "https://ntfy.sh/${{ secrets.NTFY_BUILD }}"
