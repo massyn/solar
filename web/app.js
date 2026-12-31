@@ -1,7 +1,6 @@
 import { bases, expectedMore, group, share, toDays } from "./energy.js";
 import { amountText, sankey, timeline } from "./charts.js";
-import { costReport } from "./cost.js";
-import { savingsReport } from "./savings.js";
+import { moneyReport } from "./money.js";
 import {
   card, element, GRAINS, heading, legend, shortDate, table, tipTitle, todayInBrisbane,
 } from "./ui.js";
@@ -165,17 +164,17 @@ async function main() {
     }
     let grain = GRAINS.daily;
     let unit = "kWh";
-    // The Cost and Savings tabs share a choice between energy and money.
+    // The Money tab has its own choice, between energy and money.
     let moneyUnit = "$";
     let estimating = false;
     const toggle = document.getElementById("estimate");
     const units = document.getElementById("unit");
     let drawnWidth = 0;
     const picker = document.getElementById("grain");
-    // The top bar's switches are those of the tab on show. The money tabs are from
-    // actual readings, so they have no estimate.
+    // The top bar's switches are those of the tab on show. The Money tab is from
+    // actual readings, so it has no estimate.
     const switches = () => {
-      const onMoney = document.querySelector("#cost.active, #savings.active") !== null;
+      const onMoney = document.querySelector("#money.active") !== null;
       const chosen = onMoney ? moneyUnit : unit;
       toggle.hidden = onMoney;
       units.replaceChildren(...["kWh", onMoney ? "$" : "%"].map((choice) => {
@@ -199,8 +198,7 @@ async function main() {
       const rows = group(days, grain.key);
       document.getElementById("consumption").replaceChildren(...consumption(rows, grain, drawnWidth, unit));
       document.getElementById("grid").replaceChildren(...gridReport(rows, grain, drawnWidth, unit));
-      document.getElementById("cost").replaceChildren(...costReport(tariff, grain, drawnWidth, moneyUnit));
-      document.getElementById("savings").replaceChildren(...savingsReport(tariff, grain, drawnWidth, moneyUnit));
+      document.getElementById("money").replaceChildren(...moneyReport(tariff, grain, drawnWidth, moneyUnit));
       for (const button of picker.children) {
         button.setAttribute("aria-pressed", String(button.textContent === grain.name));
         button.classList.toggle("active", button.textContent === grain.name);

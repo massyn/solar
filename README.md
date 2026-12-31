@@ -22,14 +22,16 @@ GitHub Pages after each run.
 - Solar to the house = generated, less exported and less solar put into the battery.
 - Battery = discharged. Grid = imported, less what went into the battery.
 
-The Cost tab estimates the bill: power drawn from the grid priced by time of day, less the
-feed-in credit. On it the top bar switches between $ (the default) and kWh. Rates and hours are in [tariff.yaml](tariff.yaml), and
-apply to all history. The 5-minute readings say when power moved; each day is adjusted to the
-metered totals in `daily_energy`. There is no daily supply charge in the figure.
+The Money tab shows, for the chosen day, week, month or year:
 
-The Savings tab compares that with having no solar: everything the house used, bought at
-the rate for the time it was used. What solar and the battery supplied is saved, and so is the
-feed-in credit. The battery counts as delayed solar, including the little it takes from the grid.
+- **Paid:** power drawn from the grid, priced by time of day, less the feed-in credit.
+- **Without solar:** everything the house used, bought at the rate for the time it was used.
+- **Saved:** the second less the first.
+
+Rates and hours are in [tariff.yaml](tariff.yaml), and apply to all history. The 5-minute
+readings say when power moved; each day is adjusted to the metered totals in `daily_energy`.
+There is no daily supply charge in the figures. On this tab the top bar switches the bars
+between $ (the default) and kWh.
 
 Every graph on every tab follows one choice of daily, weekly (from Monday), monthly or
 yearly: the drawing shows the newest period and the bars below it show each one.
@@ -40,7 +42,7 @@ drawing of all power coming in (solar produced plus grid drawn).
 Solar flows to the house, the battery and the grid; the battery then flows to the house.
 What goes into it and what comes out differ, through losses and what is left for later.
 
-Today's estimate (not on the Cost or Savings tabs) is off until switched on in the top bar. While a day is in progress, the striped part is an estimate of what is left of it: the
+Today's estimate (not on the Money tab) is off until switched on in the top bar. While a day is in progress, the striped part is an estimate of what is left of it: the
 average of the same hours over the last 7 complete days of 5-minute readings.
 
 To preview it: `python build_site.py`, then `python -m http.server -d .cache/site`.

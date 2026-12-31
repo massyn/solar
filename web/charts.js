@@ -134,7 +134,8 @@ export function sankey({ width, columns, links, unit }) {
 
 // One row per day. `right` series stack rightwards from a shared axis and `left`
 // series leftwards; ribbons join each series to the same one on the next day.
-export function timeline({ width, days, left = [], right, label, tip, unit }) {
+// `figure`, if given, words the number at the end of each side of a row.
+export function timeline({ width, days, left = [], right, label, tip, unit, figure: words }) {
   const percent = unit === "%";
   const row = 40;
   const bar = 18;
@@ -143,7 +144,7 @@ export function timeline({ width, days, left = [], right, label, tip, unit }) {
   const figure = percent ? 0 : unit === "$" ? 58 : 46;
   const amount = (day, key) => day[key] + (day.more?.[key] || 0);
   const sum = (day, series) => series.reduce((total, s) => total + amount(day, s.key), 0);
-  const figures = (day, series) => `${day.more ? "~" : ""}${amountText(sum(day, series), unit)}`;
+  const figures = words ?? ((day, series) => `${day.more ? "~" : ""}${amountText(sum(day, series), unit)}`);
   const maxLeft = Math.max(0, ...days.map((d) => sum(d, left)));
   const maxRight = Math.max(0, ...days.map((d) => sum(d, right)));
   const start = dates + (left.length ? figure : 0);

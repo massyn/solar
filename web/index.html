@@ -33,27 +33,26 @@
     </defs>
   </svg>
   <nav class="navbar sticky-top">
-    <div class="container-md report">
+    <div class="container-md">
       <a class="navbar-brand" href="./" aria-label="Solar"><i class="bi bi-sun"></i> <span class="d-none d-sm-inline">Solar</span></a>
-      <span id="updated" class="x-small ms-auto me-2 text-end"></span>
+      <!-- On a narrow screen the tabs take a second row of the bar. -->
+      <ul class="nav nav-pills nav-fill tabs" role="tablist">
+        <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#consumption" type="button" role="tab">Consumption</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#grid" type="button" role="tab">Grid</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#money" type="button" role="tab">Money</button></li>
+      </ul>
+      <span id="updated" class="x-small me-2 text-end"></span>
       <button id="estimate" class="btn btn-outline-light unit me-2" type="button" title="Today's estimate" hidden></button>
       <div id="unit" class="btn-group" role="group" aria-label="Show as" hidden></div>
     </div>
   </nav>
-  <main class="container-md report py-3">
-    <ul class="nav nav-pills nav-fill mb-3" role="tablist">
-      <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#consumption" type="button" role="tab">Consumption</button></li>
-      <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#grid" type="button" role="tab">Grid</button></li>
-      <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#cost" type="button" role="tab">Cost</button></li>
-      <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#savings" type="button" role="tab">Savings</button></li>
-    </ul>
+  <main class="container-md py-3">
     <div id="grain" class="btn-group w-100 mb-3" role="group" aria-label="Grain" hidden></div>
     <p id="status" role="status">Loading…</p>
     <div class="tab-content">
       <section id="consumption" class="tab-pane active" role="tabpanel"></section>
       <section id="grid" class="tab-pane" role="tabpanel"></section>
-      <section id="cost" class="tab-pane" role="tabpanel"></section>
-      <section id="savings" class="tab-pane" role="tabpanel"></section>
+      <section id="money" class="tab-pane" role="tabpanel"></section>
     </div>
   </main>
   <div id="tooltip" class="card x-small p-2" hidden></div>
