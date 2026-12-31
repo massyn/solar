@@ -85,7 +85,9 @@ export function table(columns, rows, grain, unit) {
       row.insertCell().textContent = amountText(value, unit);
     }
   }
-  details.append(grid);
+  const scroller = element("div", "table-responsive");
+  scroller.append(grid);
+  details.append(scroller);
   return details;
 }
 
