@@ -1,6 +1,7 @@
 import { bases, expectedMore, group, share, toDays } from "./energy.js";
 import { amountText, sankey, timeline } from "./charts.js";
 import { costReport } from "./cost.js";
+import { savingsReport } from "./savings.js";
 import {
   card, element, GRAINS, heading, legend, shortDate, table, tipTitle, todayInBrisbane,
 } from "./ui.js";
@@ -164,26 +165,26 @@ async function main() {
     }
     let grain = GRAINS.daily;
     let unit = "kWh";
-    // The Cost tab has its own choice, between energy and money.
-    let costUnit = "$";
+    // The Cost and Savings tabs share a choice between energy and money.
+    let moneyUnit = "$";
     let estimating = false;
     const toggle = document.getElementById("estimate");
     const units = document.getElementById("unit");
     let drawnWidth = 0;
     const picker = document.getElementById("grain");
-    // The top bar's switches are those of the tab on show. Cost is from actual
-    // readings, so it has no estimate.
+    // The top bar's switches are those of the tab on show. The money tabs are from
+    // actual readings, so they have no estimate.
     const switches = () => {
-      const onCost = document.querySelector("#cost.active") !== null;
-      const chosen = onCost ? costUnit : unit;
-      toggle.hidden = onCost;
-      units.replaceChildren(...["kWh", onCost ? "$" : "%"].map((choice) => {
+      const onMoney = document.querySelector("#cost.active, #savings.active") !== null;
+      const chosen = onMoney ? moneyUnit : unit;
+      toggle.hidden = onMoney;
+      units.replaceChildren(...["kWh", onMoney ? "$" : "%"].map((choice) => {
         const button = element("button", "btn btn-outline-light unit", choice);
         button.type = "button";
         button.classList.toggle("active", choice === chosen);
         button.setAttribute("aria-pressed", String(choice === chosen));
         button.addEventListener("click", () => {
-          if (onCost) costUnit = choice;
+          if (onMoney) moneyUnit = choice;
           else unit = choice;
           draw();
         });
@@ -198,7 +199,8 @@ async function main() {
       const rows = group(days, grain.key);
       document.getElementById("consumption").replaceChildren(...consumption(rows, grain, drawnWidth, unit));
       document.getElementById("grid").replaceChildren(...gridReport(rows, grain, drawnWidth, unit));
-      document.getElementById("cost").replaceChildren(...costReport(tariff, grain, drawnWidth, costUnit));
+      document.getElementById("cost").replaceChildren(...costReport(tariff, grain, drawnWidth, moneyUnit));
+      document.getElementById("savings").replaceChildren(...savingsReport(tariff, grain, drawnWidth, moneyUnit));
       for (const button of picker.children) {
         button.setAttribute("aria-pressed", String(button.textContent === grain.name));
         button.classList.toggle("active", button.textContent === grain.name);
